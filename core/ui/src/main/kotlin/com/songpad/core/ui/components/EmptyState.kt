@@ -35,6 +35,7 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    customBadge: (@Composable () -> Unit)? = null,
 ) {
     val c = SongPadTheme.colors
     Column(
@@ -42,8 +43,12 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Box(Modifier.size(64.dp).background(c.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(28.dp))
+        if (customBadge != null) {
+            customBadge()
+        } else {
+            Box(Modifier.size(64.dp).background(c.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(28.dp))
+            }
         }
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, color = c.text)
         Text(body, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = c.textSecondary)

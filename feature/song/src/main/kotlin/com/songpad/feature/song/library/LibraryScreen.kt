@@ -1,11 +1,14 @@
 package com.songpad.feature.song.library
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -40,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -95,6 +99,7 @@ import com.songpad.core.ui.components.SectionHeader
 import com.songpad.core.ui.components.SheetOptionRow
 import com.songpad.core.ui.components.SongListItem
 import com.songpad.core.ui.components.SongPadBottomSheet
+import com.songpad.core.ui.components.SongPadBrandTile
 import com.songpad.core.ui.components.TagChip
 import com.songpad.core.ui.components.TagTone
 import com.songpad.core.ui.components.TextInputDialog
@@ -108,6 +113,7 @@ import com.songpad.core.ui.theme.SongPadTheme
 import com.songpad.core.ui.theme.Spacing
 import com.songpad.feature.song.detail.BatchTakeSelectionBottomBar
 import com.songpad.feature.song.detail.NowPlaying
+import com.songpad.feature.song.detail.PianoPlaybackDock
 import java.text.DateFormat
 import java.util.Date
 
@@ -147,6 +153,12 @@ fun LibraryScreen(
             EditorialHeader(
                 kicker = "Caught so far",
                 title = "Songs",
+                leadingContent = {
+                    SongPadBrandTile(
+                        size = 40.dp,
+                        modifier = Modifier.testTag("library_brand_badge"),
+                    )
+                },
                 actions = {
                     IconAction(
                         icon = SongPadIcons.Upload,
@@ -217,6 +229,13 @@ fun LibraryScreen(
                         body = "Tap Record below to catch an idea. You don't even have to name it.",
                         actionLabel = "Record",
                         onAction = onRecord,
+                        customBadge = {
+                            SongPadBrandTile(
+                                size = 72.dp,
+                                elevation = 4.dp,
+                                modifier = Modifier.testTag("empty_library_brand_badge"),
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                     )
                     is LibraryState.Populated -> SongList(s.songs, s.unassignedTakes, s.unassignedLyrics, s.nowPlaying, s.filter, s.isTakeSelectionMode, s.selectedTakeIds, onOpenSong, viewModel, Modifier.weight(1f))
@@ -232,32 +251,63 @@ fun LibraryScreen(
                 )
             } else {
                 state.nowPlaying?.let { np ->
-                    RibbonPlayer(
-                        title = np.take.name,
-                        subtitle = np.take.type.label(),
-                        isPlaying = np.isPlaying,
-                        progress = np.progress,
-                        positionLabel = "${DurationFormat.mmss(np.positionMs)} / ${DurationFormat.mmss(np.durationMs)}",
-                        peaks = np.peaks,
-                        onPlayPause = { viewModel.togglePlayPause(np.take) },
-                        onSeek = viewModel::seekTo,
-                        onDismiss = viewModel::dismissPlayer,
-                    )
+                    LaunchedEffect(np.take.id) {
+                        viewModel.ensureTakePlaybackAssetsLoaded(np.take)
+                    }
+                    DisposableEffect(np.take.id) {
+                        onDispose { viewModel.stopPianoAudition() }
+                    }
+                    val isPianoTake = np.take.type == TakeType.PIANO ||
+                        np.take.type == TakeType.VOICE_PIANO ||
+                        np.pianoTimeline.isNotEmpty
+                    if (isPianoTake) {
+                        PianoPlaybackDock(
+                            title = np.take.name,
+                            timeline = np.pianoTimeline,
+                            isPlaying = np.isPlaying,
+                            positionMs = np.positionMs,
+                            durationMs = np.durationMs,
+                            progress = np.progress,
+                            peaks = np.peaks,
+                            onPlayPause = { viewModel.togglePlayPause(np.take) },
+                            onSeek = viewModel::seekTo,
+                            onDismiss = viewModel::dismissPlayer,
+                            onSaveToNotes = {
+                                val text = np.pianoTimeline.formatForSongNote(np.take.name)
+                                if (text.isNotBlank()) {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("Piano Notes", text))
+                                }
+                            },
+                            saveToNotesFeedback = "Copied ✓",
+                            onAuditionNote = viewModel::auditionPianoNote,
+                            onStopAudition = viewModel::stopPianoAudition,
+                        )
+                    } else {
+                        RibbonPlayer(
+                            title = np.take.name,
+                            subtitle = np.take.type.label(),
+                            isPlaying = np.isPlaying,
+                            progress = np.progress,
+                            positionLabel = "${DurationFormat.mmss(np.positionMs)} / ${DurationFormat.mmss(np.durationMs)}",
+                            peaks = np.peaks,
+                            onPlayPause = { viewModel.togglePlayPause(np.take) },
+                            onSeek = viewModel::seekTo,
+                            onDismiss = viewModel::dismissPlayer,
+                        )
+                    }
                 }
             }
         }
 
         // Floating Lyrics (higher) and Piano (lower) quick-launch icons in the lower-right corner above the bottom bar
-        if (!state.isTakeSelectionMode) {
+        if (!state.isTakeSelectionMode && state.nowPlaying == null) {
             com.songpad.core.ui.components.CaptureQuickActions(
                 onLaunchLyrics = onLaunchLyrics,
                 onLaunchPiano = onLaunchPiano,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(
-                        end = 18.dp,
-                        bottom = if (state.nowPlaying != null) 76.dp else 16.dp,
-                    ),
+                    .padding(end = 18.dp, bottom = 16.dp),
             )
         }
     }

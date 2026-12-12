@@ -7,6 +7,7 @@ import com.songpad.core.model.data.LyricsRepository
 import com.songpad.core.model.data.SongRepository
 import com.songpad.core.model.data.TakeRepository
 import com.songpad.core.model.export.ExportSource
+import com.songpad.core.model.midi.PianoNoteAnalyzer
 import com.songpad.core.model.take.AudioFormat
 import com.songpad.core.model.take.TakeFileStore
 import com.songpad.core.model.take.TakePaths
@@ -16,6 +17,7 @@ import com.songpad.core.model.usecase.CreateSongFromLyricsUseCase
 import com.songpad.core.model.usecase.CreateSongFromTakeUseCase
 import com.songpad.core.model.usecase.RenameTakeUseCase
 import com.songpad.feature.song.detail.PeaksLoader
+import com.songpad.feature.song.detail.PianoTimelineLoader
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,6 +31,13 @@ object SongModule {
     @Provides fun createSongFromLyrics(songs: SongRepository, lyrics: LyricsRepository) = CreateSongFromLyricsUseCase(songs, lyrics)
     @Provides fun assignLyrics(lyrics: LyricsRepository, songs: SongRepository) = AssignLyricsToSongUseCase(lyrics, songs)
     @Provides fun renameTake(takes: TakeRepository) = RenameTakeUseCase(takes)
+
+    @Provides
+    fun pianoTimelineLoader(files: TakeFileStore): PianoTimelineLoader = PianoTimelineLoader { takeId ->
+        val midiFile = files.file(TakePaths.midi(takeId))
+        val eventsLogFile = files.file(TakePaths.eventsLog(takeId))
+        PianoNoteAnalyzer.loadFromFiles(midiFile, eventsLogFile)
+    }
 
     @Provides
     fun peaksLoader(files: TakeFileStore, pcmDecoder: PcmDecoder): PeaksLoader = PeaksLoader { path ->

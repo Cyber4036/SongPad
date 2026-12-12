@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,7 +27,7 @@ import com.songpad.core.ui.theme.Spacing
 
 /**
  * Compact floating bottom ribbon / glass-pill player matching Capture.html:
- * [38dp circular accent Play/Pause] [Inline Scrubbable Waveform] [Tabular Time] [✕ Close].
+ * [38dp circular accent Play/Pause] [Inline Scrubbable Waveform] [Tabular Time] [Optional Piano Notes Toggle] [✕ Close].
  */
 @Composable
 fun RibbonPlayer(
@@ -40,6 +41,9 @@ fun RibbonPlayer(
     onSeek: (Float) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    hasPianoNotes: Boolean = false,
+    isPianoNotesOpen: Boolean = false,
+    onTogglePianoNotes: (() -> Unit)? = null,
 ) {
     val c = SongPadTheme.colors
     GlassPill(
@@ -80,6 +84,25 @@ fun RibbonPlayer(
             ),
             color = c.text.copy(alpha = 0.72f),
         )
+        if (hasPianoNotes && onTogglePianoNotes != null) {
+            Surface(
+                onClick = onTogglePianoNotes,
+                shape = CircleShape,
+                color = if (isPianoNotesOpen) c.accent else c.accent100,
+                contentColor = if (isPianoNotesOpen) c.onAccent else c.accent700,
+                modifier = Modifier
+                    .size(32.dp)
+                    .testTag("ribbon_piano_notes_button"),
+            ) {
+                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = SongPadIcons.Piano,
+                        contentDescription = if (isPianoNotesOpen) "Hide played piano notes" else "Show played piano notes",
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+        }
         IconButton(
             onClick = onDismiss,
             modifier = Modifier.size(28.dp),

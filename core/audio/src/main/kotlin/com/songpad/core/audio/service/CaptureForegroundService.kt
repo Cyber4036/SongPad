@@ -39,7 +39,7 @@ class CaptureForegroundService : Service() {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(com.songpad.core.audio.R.drawable.ic_stat_songpad_recording)
             .setContentTitle("Recording")
             .setContentText("SongPad is capturing audio")
             .setOngoing(true)

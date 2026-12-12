@@ -2,6 +2,7 @@ package com.songpad.feature.song.detail
 
 import com.songpad.core.model.lyrics.LyricsDocument
 import com.songpad.core.model.lyrics.Section
+import com.songpad.core.model.midi.PianoNoteTimeline
 import com.songpad.core.model.note.Note
 import com.songpad.core.model.song.Song
 import com.songpad.core.model.song.SongActivity
@@ -42,6 +43,7 @@ data class NowPlaying(
     val positionMs: Long,
     val durationMs: Long,
     val peaks: FloatArray,
+    val pianoTimeline: PianoNoteTimeline = PianoNoteTimeline.EMPTY,
 ) {
     val progress: Float get() = if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 }
@@ -107,4 +109,9 @@ sealed interface SongDetailDialog {
 /** Reads `peaks.wave` for the ribbon player's seek waveform (§7.1). Bound to PeakReducer in the feature module. */
 fun interface PeaksLoader {
     fun load(relativePath: String): FloatArray
+}
+
+/** Reads `performance.mid` (with `events.log` fallback) for a Piano or Voice + Piano take. */
+fun interface PianoTimelineLoader {
+    fun load(takeId: String): PianoNoteTimeline
 }

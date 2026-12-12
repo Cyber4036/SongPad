@@ -53,7 +53,10 @@ import com.songpad.core.ui.components.SectionHeader
 import com.songpad.core.ui.components.SettingRow
 import com.songpad.core.ui.components.SettingsGroupCard
 import com.songpad.core.ui.components.SongPadBottomSheet
+import com.songpad.core.ui.components.SongPadBrandTile
 import com.songpad.core.ui.components.SongPadTopBar
+import com.songpad.core.ui.components.TagChip
+import com.songpad.core.ui.components.TagTone
 import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadFonts
 import com.songpad.core.ui.theme.SongPadTheme
@@ -245,7 +248,45 @@ fun SettingsScreen(
 
             SectionHeader("About")
             SettingsGroupCard {
-                SettingRow("SongPad", "Version ${BuildConfig.VERSION_NAME}", onClick = null)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    SongPadBrandTile(
+                        size = 54.dp,
+                        elevation = 3.dp,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "SongPad",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = SongPadFonts.heading,
+                                    fontSize = 19.sp,
+                                ),
+                                color = c.text,
+                            )
+                            TagChip(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                tone = TagTone.Accent,
+                            )
+                        }
+                        Text(
+                            text = "Catch the idea before it's gone.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                            color = c.textSecondary,
+                        )
+                    }
+                }
                 HorizontalDivider(color = c.divider, thickness = 1.dp)
                 SettingRow("Open source licenses", "Oboe, Media3, LAME, Figtree, Caprasimo and others", onClick = { viewModel.setShowLicenses(true) })
                 HorizontalDivider(color = c.divider, thickness = 1.dp)

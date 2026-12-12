@@ -43,7 +43,7 @@ class AndroidNudgeNotifier @Inject constructor(@ApplicationContext private val c
         val pending = PendingIntent.getActivity(context, nudge.id.hashCode(), launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(com.songpad.core.ui.R.drawable.ic_stat_songpad)
             .setContentTitle(nudge.title)
             .setContentText(nudge.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(nudge.body))

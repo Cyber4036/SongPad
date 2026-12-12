@@ -15,8 +15,10 @@ import com.songpad.core.model.export.ImportResult
 import com.songpad.core.model.export.SongPadImporter
 import com.songpad.core.model.logging.Logger
 import com.songpad.core.model.lyrics.SectionTag
+import com.songpad.core.model.midi.PianoNoteTimeline
 import com.songpad.core.model.note.NoteDraft
 import com.songpad.core.model.note.NoteValidation
+import com.songpad.core.model.piano.PianoSamplerEngine
 import com.songpad.core.model.song.SongDetail
 import com.songpad.core.model.song.SongStatusTransitions
 import com.songpad.core.model.song.SongFilter
@@ -72,8 +74,11 @@ class SongDetailViewModel @Inject constructor(
     private val logger: Logger,
     private val assignTakeToSong: AssignTakeToSongUseCase = AssignTakeToSongUseCase(takes, songs),
     private val importer: SongPadImporter? = null,
+    private val pianoTimelineLoader: PianoTimelineLoader = PianoTimelineLoader { PianoNoteTimeline.EMPTY },
+    private val pianoSampler: PianoSamplerEngine? = null,
 ) : ViewModel() {
 
+    private var pianoAuditionArmed = false
     private val songId = MutableStateFlow<String?>(null)
     private val tab = MutableStateFlow(SongDetailTab.HOME)
     private val takeFilter = MutableStateFlow(TakeFilter.ALL)
@@ -85,6 +90,8 @@ class SongDetailViewModel @Inject constructor(
     private val unavailable = MutableStateFlow<Pair<String, String>?>(null)
     private val takeSelection = MutableStateFlow<Set<String>?>(null)
     private val peaksCache = HashMap<String, FloatArray>()
+    private val pianoCache = HashMap<String, PianoNoteTimeline>()
+    private val loadingPianoIds = HashSet<String>()
     private val peaksVersion = MutableStateFlow(0)
 
     private val _dialog = MutableStateFlow<SongDetailDialog>(SongDetailDialog.None)
@@ -228,10 +235,14 @@ class SongDetailViewModel @Inject constructor(
         val audio = take.audio ?: run { unavailable.value = take.id to "No audio file for this take."; return }
         if (!take.isPlayable) { unavailable.value = take.id to "This take isn't available."; return }
         unavailable.value = null
+        loadPeaks(take)
         val current = playback.state.value
         if (current.sourceOrNull?.takeId == take.id && current is PlaybackState.Paused) { playback.play(current.source); return }
-        loadPeaks(take)
         playback.play(PlaybackSource.CommittedTake(take.id, audio.relativePath, audio.mimeType))
+    }
+
+    fun ensureTakePlaybackAssetsLoaded(take: Take) {
+        loadPeaks(take)
     }
 
     fun togglePlayPause(take: Take) {
@@ -245,7 +256,45 @@ class SongDetailViewModel @Inject constructor(
         val duration = when (s) { is PlaybackState.Playing -> s.durationMs; is PlaybackState.Paused -> s.durationMs; else -> return }
         playback.seekTo((fraction.coerceIn(0f, 1f) * duration).toLong())
     }
-    fun dismissPlayer() = playback.stop()
+    fun dismissPlayer() {
+        stopPianoAudition()
+        playback.stop()
+    }
+
+    fun savePianoNotesToSongNotes(take: Take, timeline: PianoNoteTimeline) = viewModelScope.launch {
+        val id = songId.value ?: return@launch
+        val body = timeline.formatForSongNote(take.name)
+        if (body.isBlank()) return@launch
+        val draft = NoteDraft(songId = id, bodyText = body, takeRefId = take.id)
+        notesRepo.create(draft).report()
+    }
+
+    fun auditionPianoNote(midiNote: Int) {
+        val sampler = pianoSampler ?: return
+        viewModelScope.launch {
+            sampler.loadAsync()
+            if (!pianoAuditionArmed) {
+                if (sampler.arm(TakeType.VOICE_PIANO).isSuccess) {
+                    pianoAuditionArmed = true
+                }
+            }
+            sampler.noteOn(midiNote, 100)
+            delay(650L)
+            sampler.noteOff(midiNote)
+        }
+    }
+
+    fun stopPianoAudition() {
+        if (pianoAuditionArmed) {
+            pianoSampler?.disarm()
+            pianoAuditionArmed = false
+        }
+    }
+
+    override fun onCleared() {
+        stopPianoAudition()
+        super.onCleared()
+    }
 
     fun renameTake(takeId: String, name: String) = viewModelScope.launch { renameTakeUseCase(takeId, name).report(); closeDialog() }
 
@@ -525,11 +574,12 @@ class SongDetailViewModel @Inject constructor(
         val source = p.sourceOrNull as? PlaybackSource.CommittedTake ?: return null
         val take = d.takes.firstOrNull { it.id == source.takeId } ?: return null
         val peaks = peaksCache[take.id] ?: FloatArray(0)
+        val pianoTimeline = pianoCache[take.id] ?: PianoNoteTimeline.EMPTY
         return when (p) {
-            is PlaybackState.Playing -> NowPlaying(take, true, p.positionMs, p.durationMs.orTake(take), peaks)
-            is PlaybackState.Paused -> NowPlaying(take, false, p.positionMs, p.durationMs.orTake(take), peaks)
-            is PlaybackState.Loading -> NowPlaying(take, true, 0, take.durationMs, peaks)
-            is PlaybackState.Ended -> NowPlaying(take, false, 0, p.durationMs.orTake(take), peaks)
+            is PlaybackState.Playing -> NowPlaying(take, true, p.positionMs, p.durationMs.orTake(take), peaks, pianoTimeline)
+            is PlaybackState.Paused -> NowPlaying(take, false, p.positionMs, p.durationMs.orTake(take), peaks, pianoTimeline)
+            is PlaybackState.Loading -> NowPlaying(take, true, 0, take.durationMs, peaks, pianoTimeline)
+            is PlaybackState.Ended -> NowPlaying(take, false, 0, p.durationMs.orTake(take), peaks, pianoTimeline)
             is PlaybackState.Error -> { unavailable.value = take.id to p.error.message; null }
             PlaybackState.Idle -> null
         }
@@ -538,6 +588,21 @@ class SongDetailViewModel @Inject constructor(
     private fun Long.orTake(take: Take) = if (this > 0) this else take.durationMs
 
     private fun loadPeaks(take: Take) {
+        val hasPianoMidi = take.midi != null || take.type == TakeType.PIANO || take.type == TakeType.VOICE_PIANO
+        val cachedTimeline = pianoCache[take.id]
+        if (hasPianoMidi && (cachedTimeline == null || cachedTimeline.isEmpty) && loadingPianoIds.add(take.id)) {
+            viewModelScope.launch {
+                try {
+                    val timeline = withContext(Dispatchers.IO) {
+                        runCatching { pianoTimelineLoader.load(take.id) }.getOrDefault(PianoNoteTimeline.EMPTY)
+                    }
+                    pianoCache[take.id] = timeline
+                    peaksVersion.value++
+                } finally {
+                    loadingPianoIds.remove(take.id)
+                }
+            }
+        }
         val path = take.audio?.peaksPath ?: return
         val cached = peaksCache[take.id]
         if (cached != null && cached.isNotEmpty() && cached.any { it > 0.0005f }) return

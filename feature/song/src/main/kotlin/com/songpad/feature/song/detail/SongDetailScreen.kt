@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -104,6 +105,7 @@ import com.songpad.core.model.note.NoteValidation
 import com.songpad.core.model.song.SongActivity
 import com.songpad.core.model.song.SongStatus
 import com.songpad.core.model.take.Take
+import com.songpad.core.model.take.TakeType
 import com.songpad.core.model.usecase.DurationFormat
 import com.songpad.core.ui.components.ConfirmDialog
 import com.songpad.core.ui.components.EmptyState
@@ -370,17 +372,45 @@ fun SongDetailScreen(
                     )
                 } else {
                     s.nowPlaying?.let { np ->
-                        RibbonPlayer(
-                            title = np.take.name,
-                            subtitle = np.take.type.label(),
-                            isPlaying = np.isPlaying,
-                            progress = np.progress,
-                            positionLabel = "${DurationFormat.mmss(np.positionMs)} / ${DurationFormat.mmss(np.durationMs)}",
-                            peaks = np.peaks,
-                            onPlayPause = { viewModel.togglePlayPause(np.take) },
-                            onSeek = viewModel::seekTo,
-                            onDismiss = viewModel::dismissPlayer,
-                        )
+                        LaunchedEffect(np.take.id) {
+                            viewModel.ensureTakePlaybackAssetsLoaded(np.take)
+                        }
+                        DisposableEffect(np.take.id) {
+                            onDispose { viewModel.stopPianoAudition() }
+                        }
+                        val isPianoTake = np.take.type == TakeType.PIANO ||
+                            np.take.type == TakeType.VOICE_PIANO ||
+                            np.pianoTimeline.isNotEmpty
+                        if (isPianoTake) {
+                            PianoPlaybackDock(
+                                title = np.take.name,
+                                timeline = np.pianoTimeline,
+                                isPlaying = np.isPlaying,
+                                positionMs = np.positionMs,
+                                durationMs = np.durationMs,
+                                progress = np.progress,
+                                peaks = np.peaks,
+                                onPlayPause = { viewModel.togglePlayPause(np.take) },
+                                onSeek = viewModel::seekTo,
+                                onDismiss = viewModel::dismissPlayer,
+                                onSaveToNotes = { viewModel.savePianoNotesToSongNotes(np.take, np.pianoTimeline) },
+                                saveToNotesFeedback = "Saved ✓",
+                                onAuditionNote = viewModel::auditionPianoNote,
+                                onStopAudition = viewModel::stopPianoAudition,
+                            )
+                        } else {
+                            RibbonPlayer(
+                                title = np.take.name,
+                                subtitle = np.take.type.label(),
+                                isPlaying = np.isPlaying,
+                                progress = np.progress,
+                                positionLabel = "${DurationFormat.mmss(np.positionMs)} / ${DurationFormat.mmss(np.durationMs)}",
+                                peaks = np.peaks,
+                                onPlayPause = { viewModel.togglePlayPause(np.take) },
+                                onSeek = viewModel::seekTo,
+                                onDismiss = viewModel::dismissPlayer,
+                            )
+                        }
                     }
                 }
             }

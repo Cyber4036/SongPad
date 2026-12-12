@@ -93,6 +93,7 @@ fun EditorialHeader(
     title: String,
     modifier: Modifier = Modifier,
     kickerColor: Color = SongPadTheme.colors.accent,
+    leadingContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = SongPadTheme.colors
@@ -100,9 +101,12 @@ fun EditorialHeader(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = Spacing.screen, end = Spacing.screen, top = 18.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (leadingContent != null) {
+            leadingContent()
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 kicker.uppercase(),

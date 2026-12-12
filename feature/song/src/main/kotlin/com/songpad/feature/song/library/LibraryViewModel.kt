@@ -19,12 +19,15 @@ import com.songpad.core.model.export.SongPadImporter
 import com.songpad.core.model.logging.Logger
 import com.songpad.core.model.lyrics.LyricsDocument
 import com.songpad.core.model.lyrics.SectionTag
+import com.songpad.core.model.midi.PianoNoteTimeline
+import com.songpad.core.model.piano.PianoSamplerEngine
 import com.songpad.core.model.song.Song
 import com.songpad.core.model.song.SongFilter
 import com.songpad.core.model.song.SongStatusTransitions
 import com.songpad.core.model.state.QualityDisclosureState
 import com.songpad.core.model.take.QualityMode
 import com.songpad.core.model.take.Take
+import com.songpad.core.model.take.TakeType
 import com.songpad.core.model.usecase.AssignLyricsToSongUseCase
 import com.songpad.core.model.usecase.AssignTakeToSongUseCase
 import com.songpad.core.model.usecase.CreateSongFromLyricsUseCase
@@ -32,6 +35,7 @@ import com.songpad.core.model.usecase.CreateSongFromTakeUseCase
 import com.songpad.core.model.usecase.RecoverTakeUseCase
 import com.songpad.feature.song.detail.NowPlaying
 import com.songpad.feature.song.detail.PeaksLoader
+import com.songpad.feature.song.detail.PianoTimelineLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -77,10 +81,15 @@ class LibraryViewModel @Inject constructor(
     private val createSongFromLyrics: CreateSongFromLyricsUseCase,
     private val assignLyricsToSong: AssignLyricsToSongUseCase,
     private val importer: SongPadImporter? = null,
+    private val pianoTimelineLoader: PianoTimelineLoader = PianoTimelineLoader { PianoNoteTimeline.EMPTY },
+    private val pianoSampler: PianoSamplerEngine? = null,
 ) : ViewModel() {
 
+    private var pianoAuditionArmed = false
     private val filter = MutableStateFlow(SongFilter.ALL)
     private val peaksCache = HashMap<String, FloatArray>()
+    private val pianoCache = HashMap<String, PianoNoteTimeline>()
+    private val loadingPianoIds = HashSet<String>()
     private val peaksVersion = MutableStateFlow(0)
     private val playbackErrorMsg = MutableStateFlow<String?>(null)
     private val takeSelection = MutableStateFlow<Set<String>?>(null)
@@ -169,10 +178,14 @@ class LibraryViewModel @Inject constructor(
             return
         }
         playbackErrorMsg.value = null
+        loadPeaks(take)
         val current = playback.state.value
         if (current.sourceOrNull?.takeId == take.id && current is PlaybackState.Paused) { playback.play(current.source); return }
-        loadPeaks(take)
         playback.play(PlaybackSource.CommittedTake(take.id, audio.relativePath, audio.mimeType))
+    }
+
+    fun ensureTakePlaybackAssetsLoaded(take: Take) {
+        loadPeaks(take)
     }
 
     fun togglePlayPause(take: Take) {
@@ -186,7 +199,37 @@ class LibraryViewModel @Inject constructor(
         playback.seekTo((fraction.coerceIn(0f, 1f) * duration).toLong())
     }
 
-    fun dismissPlayer() = playback.stop()
+    fun dismissPlayer() {
+        stopPianoAudition()
+        playback.stop()
+    }
+
+    fun auditionPianoNote(midiNote: Int) {
+        val sampler = pianoSampler ?: return
+        viewModelScope.launch {
+            sampler.loadAsync()
+            if (!pianoAuditionArmed) {
+                if (sampler.arm(TakeType.VOICE_PIANO).isSuccess) {
+                    pianoAuditionArmed = true
+                }
+            }
+            sampler.noteOn(midiNote, 100)
+            delay(650L)
+            sampler.noteOff(midiNote)
+        }
+    }
+
+    fun stopPianoAudition() {
+        if (pianoAuditionArmed) {
+            pianoSampler?.disarm()
+            pianoAuditionArmed = false
+        }
+    }
+
+    override fun onCleared() {
+        stopPianoAudition()
+        super.onCleared()
+    }
 
     fun dismissPlaybackError() {
         playbackErrorMsg.value = null
@@ -199,11 +242,12 @@ class LibraryViewModel @Inject constructor(
         val source = p.sourceOrNull as? PlaybackSource.CommittedTake ?: return null
         val take = unassigned.firstOrNull { it.id == source.takeId } ?: return null
         val peaks = peaksCache[take.id] ?: FloatArray(0)
+        val pianoTimeline = pianoCache[take.id] ?: PianoNoteTimeline.EMPTY
         return when (p) {
-            is PlaybackState.Playing -> NowPlaying(take, true, p.positionMs, p.durationMs.orTake(take), peaks)
-            is PlaybackState.Paused -> NowPlaying(take, false, p.positionMs, p.durationMs.orTake(take), peaks)
-            is PlaybackState.Loading -> NowPlaying(take, true, 0, take.durationMs, peaks)
-            is PlaybackState.Ended -> NowPlaying(take, false, 0, p.durationMs.orTake(take), peaks)
+            is PlaybackState.Playing -> NowPlaying(take, true, p.positionMs, p.durationMs.orTake(take), peaks, pianoTimeline)
+            is PlaybackState.Paused -> NowPlaying(take, false, p.positionMs, p.durationMs.orTake(take), peaks, pianoTimeline)
+            is PlaybackState.Loading -> NowPlaying(take, true, 0, take.durationMs, peaks, pianoTimeline)
+            is PlaybackState.Ended -> NowPlaying(take, false, 0, p.durationMs.orTake(take), peaks, pianoTimeline)
             is PlaybackState.Error -> {
                 playbackErrorMsg.value = "Playback failed for \"${take.name}\": ${p.error.message}"
                 null
@@ -215,6 +259,21 @@ class LibraryViewModel @Inject constructor(
     private fun Long.orTake(take: Take) = if (this > 0) this else take.durationMs
 
     private fun loadPeaks(take: Take) {
+        val hasPianoMidi = take.midi != null || take.type == TakeType.PIANO || take.type == TakeType.VOICE_PIANO
+        val cachedTimeline = pianoCache[take.id]
+        if (hasPianoMidi && (cachedTimeline == null || cachedTimeline.isEmpty) && loadingPianoIds.add(take.id)) {
+            viewModelScope.launch {
+                try {
+                    val timeline = withContext(Dispatchers.IO) {
+                        runCatching { pianoTimelineLoader.load(take.id) }.getOrDefault(PianoNoteTimeline.EMPTY)
+                    }
+                    pianoCache[take.id] = timeline
+                    peaksVersion.value++
+                } finally {
+                    loadingPianoIds.remove(take.id)
+                }
+            }
+        }
         val path = take.audio?.peaksPath ?: return
         val cached = peaksCache[take.id]
         if (cached != null && cached.isNotEmpty() && cached.any { it > 0.0005f }) return
