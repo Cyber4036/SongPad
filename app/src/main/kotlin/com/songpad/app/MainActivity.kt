@@ -16,6 +16,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,7 +32,6 @@ import androidx.navigation3.ui.NavDisplay
 import com.songpad.app.navigation.DeepLinkResolver
 import com.songpad.app.navigation.ExportKey
 import com.songpad.app.navigation.LibraryKey
-import com.songpad.app.navigation.NudgesKey
 import com.songpad.app.navigation.RecordKey
 import com.songpad.app.navigation.SearchKey
 import com.songpad.app.navigation.SettingsKey
@@ -39,11 +41,15 @@ import com.songpad.app.navigation.isTopLevel
 import com.songpad.app.settings.SettingsScreen
 import com.songpad.core.model.data.NudgeRepository
 import com.songpad.core.model.data.SettingsRepository
+import com.songpad.core.model.nudge.ReminderCodec
+import com.songpad.core.model.nudge.ReminderItem
+import com.songpad.core.model.nudge.ReminderSummary
+import com.songpad.core.ui.components.ReminderSheetItem
+import com.songpad.core.ui.components.RemindersSheet
 import com.songpad.core.ui.theme.SongPadTheme
 import com.songpad.core.ui.theme.ThemeVariant
 import com.songpad.feature.capture.ui.RecordScreen
 import com.songpad.feature.export.ui.ExportScreen
-import com.songpad.feature.nudges.NudgesScreen
 import com.songpad.feature.search.SearchScreen
 import com.songpad.feature.song.detail.SongDetailScreen
 import com.songpad.feature.song.detail.SongDetailTab
@@ -54,7 +60,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -65,7 +70,7 @@ import javax.inject.Inject
 class MainViewModel @Inject constructor(
     settings: SettingsRepository,
     private val deepLinks: DeepLinkResolver,
-    nudges: NudgeRepository,
+    private val nudges: NudgeRepository,
 ) : ViewModel() {
 
     val themeVariant: StateFlow<String?> = settings.themeVariant.stateIn(
@@ -74,7 +79,16 @@ class MainViewModel @Inject constructor(
         runBlocking { settings.themeVariant.first() },
     )
 
-    val unreadNudgeCount: StateFlow<Int> = nudges.observeHistory().map { list -> list.count { !it.isRead } }
+    val reminderSummary: StateFlow<ReminderSummary> = nudges.observeHistory()
+        .map { list -> ReminderCodec.summarize(list, System.currentTimeMillis()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            ReminderSummary(emptyList(), 0, emptyMap(), emptyMap()),
+        )
+
+    val unreadNudgeCount: StateFlow<Int> = reminderSummary
+        .map { it.unreadDueCount }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /** External entry (notification / VIEW intent): the back stack is rebuilt as Library → target. */
@@ -82,10 +96,25 @@ class MainViewModel @Inject constructor(
     /** In-app navigation: the target is pushed, so back returns to where the user tapped. */
     val inAppTargets = MutableSharedFlow<NavKey>(extraBufferCapacity = 1)
     fun onIntent(intent: Intent?) = viewModelScope.launch { deepLinks.resolve(intent?.data)?.let { deepLinkTargets.tryEmit(it) } }
-    /** In-app nudge tap on a take — same resolution as the `songpad://take/{id}` notification deep link,
-     * so both paths land on the same Song's Takes tab, scrolled to that take. Pushed, like Nudges → song,
-     * so back returns to Nudges rather than Library. */
+    /** In-app reminder tap on a take — same resolution as the `songpad://take/{id}` notification deep link,
+     * so both paths land on the same Song's Takes tab, scrolled to that take. */
     fun openTake(takeId: String) = viewModelScope.launch { inAppTargets.tryEmit(deepLinks.resolve(host = "take", id = takeId)) }
+
+    fun openReminder(songId: String, takeId: String?) {
+        if (takeId != null) {
+            openTake(takeId)
+        } else if (songId.isNotBlank()) {
+            inAppTargets.tryEmit(SongDetailKey(songId))
+        }
+    }
+
+    fun markReminderRead(id: String) = viewModelScope.launch { nudges.markRead(id) }
+
+    fun markAllRemindersRead() = viewModelScope.launch {
+        reminderSummary.value.dueReminders
+            .filterNot { it.isRead }
+            .forEach { nudges.markRead(it.id) }
+    }
 }
 
 @AndroidEntryPoint
@@ -113,7 +142,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun SongPadApp(viewModel: MainViewModel) {
     val backStack = rememberNavBackStack(LibraryKey)
-    val unreadNudgeCount by viewModel.unreadNudgeCount.collectAsStateWithLifecycle()
+    val reminderSummary by viewModel.reminderSummary.collectAsStateWithLifecycle()
+    var showRemindersSheet by rememberSaveable { mutableStateOf(false) }
+
     fun push(key: NavKey) { backStack.add(key) }
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     fun switchTopLevel(key: NavKey) {
@@ -136,11 +167,9 @@ fun SongPadApp(viewModel: MainViewModel) {
         bottomBar = {
             if (current.isTopLevel) {
                 SongPadBottomBar(
-                    current = current,
-                    onSongs = { switchTopLevel(LibraryKey) },
+                    onLyrics = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = false, openLyrics = true)) },
+                    onPiano = { push(RecordKey(songId = null, initialType = "PIANO", autoStart = false, openLyrics = false)) },
                     onRecord = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = true, openLyrics = false)) },
-                    onNudges = { switchTopLevel(NudgesKey) },
-                    unreadNudgeCount = unreadNudgeCount,
                 )
             }
         },
@@ -206,20 +235,11 @@ fun SongPadApp(viewModel: MainViewModel) {
                             onOpenTakes = { songId, takeId -> push(SongDetailKey(songId, SongDetailTab.TAKES.name, takeId)) },
                         )
                     }
-                    entry<NudgesKey> {
-                        NudgesScreen(
-                            onOpenSong = { push(SongDetailKey(it)) },
-                            onOpenTake = { viewModel.openTake(it) },
-                            onOpenLibrary = { switchTopLevel(LibraryKey) },
-                            onLaunchPiano = { push(RecordKey(songId = null, initialType = "PIANO", autoStart = false, openLyrics = false)) },
-                            onLaunchLyrics = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = false, openLyrics = true)) },
-                        )
-                    }
                     entry<ExportKey> { key -> ExportScreen(songId = key.songId, takeId = key.takeId, onBack = { pop() }) }
                     entry<SettingsKey> {
                         SettingsScreen(
                             onBack = { pop() },
-                            onOpenNudges = { switchTopLevel(NudgesKey) },
+                            onOpenNudges = { showRemindersSheet = true },
                             onOpenSong = { songId -> pop(); push(SongDetailKey(songId)) },
                         )
                     }
@@ -227,4 +247,36 @@ fun SongPadApp(viewModel: MainViewModel) {
             )
         }
     }
+
+    if (showRemindersSheet) {
+        RemindersSheet(
+            dueReminders = reminderSummary.dueReminders.map { it.toSheetItem() },
+            scheduledReminders = reminderSummary.scheduledReminders.map { it.toSheetItem() },
+            onDismiss = { showRemindersSheet = false },
+            onOpenReminder = { songId, takeId ->
+                showRemindersSheet = false
+                if (songId.isNotBlank() || takeId != null) {
+                    viewModel.openReminder(songId, takeId)
+                }
+            },
+            onClearReminder = { id -> viewModel.markReminderRead(id) },
+            onMarkAllRead = if (reminderSummary.hasUnread) {
+                { viewModel.markAllRemindersRead() }
+            } else {
+                null
+            },
+        )
+    }
 }
+
+private fun ReminderItem.toSheetItem(): ReminderSheetItem = ReminderSheetItem(
+    id = id,
+    songId = targetSongId.orEmpty(),
+    songTitle = title,
+    dueLabel = body,
+    isDue = isDue,
+    isRead = isRead,
+    presetLabel = preset?.label,
+    takeId = targetTakeId,
+    takeTitle = null,
+)

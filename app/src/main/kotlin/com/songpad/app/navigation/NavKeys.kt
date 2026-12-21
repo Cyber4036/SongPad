@@ -21,5 +21,5 @@ data class RecordKey(
 @Serializable data class ExportKey(val songId: String, val takeId: String? = null) : NavKey
 @Serializable data object SettingsKey : NavKey
 
-/** Top-level destinations own the bottom bar; everything else is pushed above them. */
-val NavKey.isTopLevel: Boolean get() = this is LibraryKey || this is NudgesKey
+/** Top-level destinations own the bottom dock; everything else is pushed above them. */
+val NavKey.isTopLevel: Boolean get() = this is LibraryKey

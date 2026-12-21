@@ -1,138 +1,163 @@
 package com.songpad.app.navigation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation3.runtime.NavKey
-import com.songpad.core.ui.components.RecordButton
 import com.songpad.core.ui.icons.SongPadIcons
 import com.songpad.core.ui.theme.Dimens
 import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadTheme
+import com.songpad.core.ui.theme.Spacing
 
-/** Phase 0 §3: Songs · Record (centered, protruding 70.dp) · Nudges (with unread badge). */
+/**
+ * Asymmetrical floating capture dock:
+ * `[  Lyrics  |  Piano  ]    (  Mic / Record  )`
+ *
+ * Left floating pill holds Lyrics and Piano quick-capture triggers.
+ * Right detached FAB is the primary accent-colored Voice Record button positioned for thumb reach.
+ */
 @Composable
 fun SongPadBottomBar(
-    current: NavKey,
-    onSongs: () -> Unit,
+    onLyrics: () -> Unit,
+    onPiano: () -> Unit,
     onRecord: () -> Unit,
-    onNudges: () -> Unit,
-    unreadNudgeCount: Int = 0,
+    modifier: Modifier = Modifier,
 ) {
     val c = SongPadTheme.colors
-    Box(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding()) {
-        HorizontalDivider(color = c.divider, thickness = 1.dp, modifier = Modifier.align(Alignment.TopCenter))
-        Row(
-            modifier = Modifier.fillMaxWidth().height(66.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = Spacing.screen, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .height(Dimens.glassPillHeight),
+            shape = RoundedCornerShape(Radii.pill),
+            color = c.surface,
+            contentColor = c.text,
+            border = BorderStroke(1.dp, c.divider),
+            shadowElevation = 6.dp,
         ) {
-            Tab(
-                label = "Songs",
-                icon = SongPadIcons.MusicNote,
-                selected = current is LibraryKey,
-                badgeCount = 0,
-                onClick = onSongs,
-                modifier = Modifier.weight(1f),
-            )
-            Box(Modifier.weight(1f))
-            Tab(
-                label = "Nudges",
-                icon = SongPadIcons.Bell,
-                selected = current is NudgesKey,
-                badgeCount = unreadNudgeCount,
-                onClick = onNudges,
-                modifier = Modifier.weight(1f),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DockAction(
+                    label = "Lyrics",
+                    icon = SongPadIcons.Lyrics,
+                    contentDescription = "Record with Lyrics",
+                    onClick = onLyrics,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("dock_lyrics_button"),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(24.dp)
+                        .background(c.divider),
+                )
+                DockAction(
+                    label = "Piano",
+                    icon = SongPadIcons.Piano,
+                    contentDescription = "Record with Piano",
+                    onClick = onPiano,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("dock_piano_button"),
+                )
+            }
         }
-        RecordButton(
-            isRecording = false,
+
+        Surface(
             onClick = onRecord,
-            modifier = Modifier.align(Alignment.TopCenter).offset(y = (-18).dp),
-            size = Dimens.recordFab,
-            haloWidth = 5.dp,
-        )
+            shape = CircleShape,
+            color = c.accent,
+            contentColor = c.onAccent,
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .size(Dimens.recordFabDetail)
+                .sizeIn(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+                .testTag("dock_record_button")
+                .semantics { contentDescription = "Record voice" },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = SongPadIcons.Mic,
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun Tab(
+private fun DockAction(
     label: String,
     icon: ImageVector,
-    selected: Boolean,
-    badgeCount: Int,
+    contentDescription: String,
     onClick: () -> Unit,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val c = SongPadTheme.colors
-    val tint = if (selected) c.accent else c.textTertiary
-    Column(
+    Row(
         modifier = modifier
             .sizeIn(minHeight = Dimens.minTouchTarget)
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp)
+            .semantics { this.contentDescription = contentDescription },
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(22.dp),
-            )
-            if (badgeCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 8.dp, y = (-4).dp)
-                        .sizeIn(minWidth = 16.dp, minHeight = 16.dp)
-                        .clip(RoundedCornerShape(Radii.pill))
-                        .background(c.accent)
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = badgeCount.toString(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 12.sp,
-                        ),
-                        color = c.onAccent,
-                    )
-                }
-            }
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = c.text,
+            modifier = Modifier.size(19.dp),
+        )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
-            color = tint,
+            color = c.text,
+            maxLines = 1,
         )
     }
 }
