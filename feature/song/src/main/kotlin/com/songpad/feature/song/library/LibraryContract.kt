@@ -7,18 +7,69 @@ import com.songpad.core.model.state.QualityDisclosureState
 import com.songpad.core.model.take.Take
 import com.songpad.feature.song.detail.NowPlaying
 
+/** Filter chips shown in the horizontally scrollable Library filter row. */
+enum class LibraryFilter {
+    ALL,
+    FAVORITES,
+    ONGOING,
+    FINISHED,
+    REMINDERS,
+    ARCHIVED,
+    ;
+
+    fun label(): String = when (this) {
+        ALL -> "All"
+        FAVORITES -> "Favorites"
+        ONGOING -> "Ongoing"
+        FINISHED -> "Finished"
+        REMINDERS -> "Reminders"
+        ARCHIVED -> "Archived"
+    }
+
+    fun toSongFilterOrNull(): SongFilter? = when (this) {
+        ALL -> SongFilter.ALL
+        FAVORITES -> SongFilter.FAVORITES
+        ONGOING -> SongFilter.ONGOING
+        FINISHED -> SongFilter.FINISHED
+        REMINDERS -> null
+        ARCHIVED -> SongFilter.ARCHIVED
+    }
+
+    companion object {
+        fun fromSongFilter(filter: SongFilter): LibraryFilter = when (filter) {
+            SongFilter.ALL -> ALL
+            SongFilter.FAVORITES -> FAVORITES
+            SongFilter.ONGOING -> ONGOING
+            SongFilter.FINISHED -> FINISHED
+            SongFilter.ARCHIVED -> ARCHIVED
+        }
+    }
+}
+
+/** Sort options shown in the lightweight Sort bottom sheet on the Library screen. */
+enum class LibrarySortOrder(val label: String) {
+    LAST_UPDATED("Last updated"),
+    DATE_CREATED("Date created"),
+    TITLE_AZ("Title (A–Z)"),
+}
+
 /**
  * §17 "Songs" states: EmptyLibrary · Populated · Filtered.
  */
 sealed interface LibraryState {
-    val filter: SongFilter
+    val filter: LibraryFilter
+    val sortOrder: LibrarySortOrder get() = LibrarySortOrder.LAST_UPDATED
+    val activeReminderSongIds: Set<String> get() = emptySet()
     val disclosure: QualityDisclosureState
     val nowPlaying: NowPlaying?
     val playbackError: String?
     val isTakeSelectionMode: Boolean get() = false
     val selectedTakeIds: Set<String> get() = emptySet()
 
-    data class Loading(override val filter: SongFilter = SongFilter.ALL) : LibraryState {
+    data class Loading(
+        override val filter: LibraryFilter = LibraryFilter.ALL,
+        override val sortOrder: LibrarySortOrder = LibrarySortOrder.LAST_UPDATED,
+    ) : LibraryState {
         override val disclosure get() = QualityDisclosureState.Hidden
         override val nowPlaying get(): NowPlaying? = null
         override val playbackError get(): String? = null
@@ -27,8 +78,9 @@ sealed interface LibraryState {
     data class EmptyLibrary(
         override val disclosure: QualityDisclosureState,
         override val playbackError: String? = null,
+        override val sortOrder: LibrarySortOrder = LibrarySortOrder.LAST_UPDATED,
     ) : LibraryState {
-        override val filter get() = SongFilter.ALL
+        override val filter get() = LibraryFilter.ALL
         override val nowPlaying get(): NowPlaying? = null
     }
 
@@ -42,13 +94,15 @@ sealed interface LibraryState {
         override val playbackError: String? = null,
         override val isTakeSelectionMode: Boolean = false,
         override val selectedTakeIds: Set<String> = emptySet(),
+        override val sortOrder: LibrarySortOrder = LibrarySortOrder.LAST_UPDATED,
+        override val activeReminderSongIds: Set<String> = emptySet(),
     ) : LibraryState {
-        override val filter get() = SongFilter.ALL
+        override val filter get() = LibraryFilter.ALL
     }
 
     /** A non-default pill is active; `songs` is the filtered list (may be empty — the pill still shows). */
     data class Filtered(
-        override val filter: SongFilter,
+        override val filter: LibraryFilter,
         val songs: List<Song>,
         val unassignedTakes: List<Take>,
         override val disclosure: QualityDisclosureState,
@@ -57,11 +111,15 @@ sealed interface LibraryState {
         override val playbackError: String? = null,
         override val isTakeSelectionMode: Boolean = false,
         override val selectedTakeIds: Set<String> = emptySet(),
+        override val sortOrder: LibrarySortOrder = LibrarySortOrder.LAST_UPDATED,
+        override val activeReminderSongIds: Set<String> = emptySet(),
     ) : LibraryState
 }
 
 sealed interface LibrarySheet {
     data object None : LibrarySheet
+    /** Lightweight sort sheet opened from the pinned `⇅` icon in the filter row. */
+    data object SortOptions : LibrarySheet
     /** Options sheet for an unassigned take (`⋮` button or long-press). */
     data class UnfiledTakeOptions(val take: Take) : LibrarySheet
     /** Phase 0 §24.3: "Add to Song" for an unassigned take — existing songs, or a new one. */

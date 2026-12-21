@@ -7,6 +7,7 @@ import com.songpad.core.model.audio.PlaybackController
 import com.songpad.core.model.audio.PlaybackSource
 import com.songpad.core.model.audio.PlaybackState
 import com.songpad.core.model.data.LyricsRepository
+import com.songpad.core.model.data.NudgeRepository
 import com.songpad.core.model.data.SearchEngine
 import com.songpad.core.model.data.SearchResults
 import com.songpad.core.model.data.SettingsRepository
@@ -20,6 +21,7 @@ import com.songpad.core.model.logging.Logger
 import com.songpad.core.model.lyrics.LyricsDocument
 import com.songpad.core.model.lyrics.SectionTag
 import com.songpad.core.model.midi.PianoNoteTimeline
+import com.songpad.core.model.nudge.NudgeKind
 import com.songpad.core.model.piano.PianoSamplerEngine
 import com.songpad.core.model.song.Song
 import com.songpad.core.model.song.SongFilter
@@ -80,13 +82,15 @@ class LibraryViewModel @Inject constructor(
     private val lyrics: LyricsRepository,
     private val createSongFromLyrics: CreateSongFromLyricsUseCase,
     private val assignLyricsToSong: AssignLyricsToSongUseCase,
+    private val nudges: NudgeRepository,
     private val importer: SongPadImporter? = null,
     private val pianoTimelineLoader: PianoTimelineLoader = PianoTimelineLoader { PianoNoteTimeline.EMPTY },
     private val pianoSampler: PianoSamplerEngine? = null,
 ) : ViewModel() {
 
     private var pianoAuditionArmed = false
-    private val filter = MutableStateFlow(SongFilter.ALL)
+    private val filter = MutableStateFlow(LibraryFilter.ALL)
+    private val sortOrder = MutableStateFlow(LibrarySortOrder.LAST_UPDATED)
     private val peaksCache = HashMap<String, FloatArray>()
     private val pianoCache = HashMap<String, PianoNoteTimeline>()
     private val loadingPianoIds = HashSet<String>()
@@ -121,11 +125,27 @@ class LibraryViewModel @Inject constructor(
 
     val recoveryState: StateFlow<AudioRecoveryManager.RecoveryState> = recoveryManager.state
 
+    private val activeReminderSongIds: Flow<Set<String>> = nudges.observeHistory().map { list ->
+        list.filter { it.kind == NudgeKind.USER_REMINDER && !it.isRead && it.targetSongId != null }
+            .mapNotNullTo(HashSet()) { it.targetSongId }
+    }
+
     val state: StateFlow<LibraryState> = combine(
         combine(
-            filter.flatMapLatest { f ->
-                combine(songs.observeSongs(f), takes.observeUnassigned(), lyrics.observeUnassigned()) { s, t, l ->
-                    FilterSlice(f, s, t, l)
+            combine(filter, sortOrder, activeReminderSongIds) { f, order, reminderIds ->
+                Triple(f, order, reminderIds)
+            }.flatMapLatest { (f, order, reminderIds) ->
+                val songsFlow = when (val songFilter = f.toSongFilterOrNull()) {
+                    null -> combine(
+                        songs.observeSongs(SongFilter.ALL),
+                        songs.observeSongs(SongFilter.ARCHIVED),
+                    ) { active, archived ->
+                        (active + archived).distinctBy { it.id }.filter { it.id in reminderIds }
+                    }
+                    else -> songs.observeSongs(songFilter)
+                }
+                combine(songsFlow, takes.observeUnassigned(), lyrics.observeUnassigned()) { s, t, l ->
+                    FilterSlice(f, order, reminderIds, s.sortedByOrder(order), t, l)
                 }
             },
             playback.state, peaksVersion,
@@ -142,27 +162,73 @@ class LibraryViewModel @Inject constructor(
             } else null
         }
         val validUnassignedIds = slice.unassignedTakes.mapTo(HashSet()) { it.id }
-        val inSelectionMode = sel != null && slice.filter == SongFilter.ALL && slice.unassignedTakes.isNotEmpty()
+        val inSelectionMode = sel != null && slice.filter == LibraryFilter.ALL && slice.unassignedTakes.isNotEmpty()
         val selectedIds = if (inSelectionMode) sel!!.intersect(validUnassignedIds) else emptySet()
         when {
-            slice.filter != SongFilter.ALL -> LibraryState.Filtered(slice.filter, slice.songs, slice.unassignedTakes, disc, nowPlaying, slice.unassignedLyrics, resolvedError, inSelectionMode, selectedIds)
-            slice.songs.isEmpty() && slice.unassignedTakes.isEmpty() && slice.unassignedLyrics.isEmpty() -> LibraryState.EmptyLibrary(disc, resolvedError)
-            else -> LibraryState.Populated(slice.songs, slice.unassignedTakes, disc, nowPlaying, slice.unassignedLyrics, resolvedError, inSelectionMode, selectedIds)
+            slice.filter != LibraryFilter.ALL -> LibraryState.Filtered(
+                filter = slice.filter,
+                songs = slice.songs,
+                unassignedTakes = slice.unassignedTakes,
+                disclosure = disc,
+                nowPlaying = nowPlaying,
+                unassignedLyrics = slice.unassignedLyrics,
+                playbackError = resolvedError,
+                isTakeSelectionMode = inSelectionMode,
+                selectedTakeIds = selectedIds,
+                sortOrder = slice.sortOrder,
+                activeReminderSongIds = slice.activeReminderSongIds,
+            )
+            slice.songs.isEmpty() && slice.unassignedTakes.isEmpty() && slice.unassignedLyrics.isEmpty() -> LibraryState.EmptyLibrary(
+                disclosure = disc,
+                playbackError = resolvedError,
+                sortOrder = slice.sortOrder,
+            )
+            else -> LibraryState.Populated(
+                songs = slice.songs,
+                unassignedTakes = slice.unassignedTakes,
+                disclosure = disc,
+                nowPlaying = nowPlaying,
+                unassignedLyrics = slice.unassignedLyrics,
+                playbackError = resolvedError,
+                isTakeSelectionMode = inSelectionMode,
+                selectedTakeIds = selectedIds,
+                sortOrder = slice.sortOrder,
+                activeReminderSongIds = slice.activeReminderSongIds,
+            )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryState.Loading())
 
     private data class FilterSlice(
-        val filter: SongFilter,
+        val filter: LibraryFilter,
+        val sortOrder: LibrarySortOrder,
+        val activeReminderSongIds: Set<String>,
         val songs: List<Song>,
         val unassignedTakes: List<Take>,
         val unassignedLyrics: List<LyricsDocument>,
     )
 
-    fun setFilter(f: SongFilter) {
-        if (f != SongFilter.ALL) {
+    private fun List<Song>.sortedByOrder(order: LibrarySortOrder): List<Song> = when (order) {
+        LibrarySortOrder.LAST_UPDATED -> sortedByDescending { it.updatedAt }
+        LibrarySortOrder.DATE_CREATED -> sortedByDescending { it.createdAt }
+        LibrarySortOrder.TITLE_AZ -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    }
+
+    fun setFilter(f: LibraryFilter) {
+        if (f != LibraryFilter.ALL) {
             takeSelection.value = null
         }
         filter.value = f
+    }
+
+    fun setFilter(f: SongFilter) = setFilter(LibraryFilter.fromSongFilter(f))
+
+    fun openSortSheet() { _sheet.value = LibrarySheet.SortOptions }
+
+    fun setSortOrder(order: LibrarySortOrder) {
+        sortOrder.value = order
+        if (_sheet.value is LibrarySheet.SortOptions) {
+            _sheet.value = LibrarySheet.None
+        }
     }
     fun setSearchQuery(q: String) { _searchQuery.value = q }
     fun clearSearch() { _searchQuery.value = "" }
@@ -358,7 +424,7 @@ class LibraryViewModel @Inject constructor(
     fun deleteTake(takeId: String) = viewModelScope.launch { stopIfPlaying(takeId); takes.softDelete(takeId).report(); closeSheet() }
 
     fun enterTakeSelectionMode(initialTakeId: String? = null) {
-        filter.value = SongFilter.ALL
+        filter.value = LibraryFilter.ALL
         takeSelection.value = if (initialTakeId != null) setOf(initialTakeId) else emptySet()
         _sheet.value = LibrarySheet.None
     }
