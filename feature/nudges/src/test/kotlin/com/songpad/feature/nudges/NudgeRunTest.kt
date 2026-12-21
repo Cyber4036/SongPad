@@ -81,4 +81,16 @@ class NudgeRunTest {
             assertThat(t.title).isNotEmpty(); assertThat(t.body).isNotEmpty()
         }
     }
+
+    @Test
+    fun `copy exists for every reminder preset`() {
+        com.songpad.core.model.nudge.ReminderPreset.entries.forEach { preset ->
+            val songCopy = NudgeCopy.forReminder("Midnight Riff", isTake = false, preset = preset)
+            assertThat(songCopy.title).contains("Midnight Riff")
+            assertThat(songCopy.body).isNotEmpty()
+            val takeCopy = NudgeCopy.forReminder(null, isTake = true, preset = preset)
+            assertThat(takeCopy.title).isNotEmpty()
+            assertThat(takeCopy.body).isNotEmpty()
+        }
+    }
 }

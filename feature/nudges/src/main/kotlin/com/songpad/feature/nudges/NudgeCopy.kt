@@ -2,6 +2,7 @@ package com.songpad.feature.nudges
 
 import com.songpad.core.model.nudge.NudgeCandidate
 import com.songpad.core.model.nudge.NudgeKind
+import com.songpad.core.model.nudge.ReminderPreset
 
 /**
  * §11.2: "Copy is gentle and never guilt-inducing. Copy strings are reviewed as a product artifact, not written
@@ -25,5 +26,20 @@ object NudgeCopy {
             body = "It has lyrics and takes. Fresh ears sometimes find the next line.",
         )
         NudgeKind.USER_REMINDER -> Text(title = "Reminder", body = "You asked to come back to this.")
+    }
+
+    fun forReminder(targetName: String?, isTake: Boolean, preset: ReminderPreset): Text {
+        val label = targetName?.takeIf { it.isNotBlank() }
+        val title = when {
+            label != null -> "Reminder: \"$label\""
+            isTake -> "Take reminder"
+            else -> "Song reminder"
+        }
+        val body = when (preset) {
+            ReminderPreset.LATER_TODAY -> "You asked to come back to this later today."
+            ReminderPreset.TOMORROW -> "You asked to revisit this tomorrow."
+            ReminderPreset.IN_3_DAYS -> "You asked to revisit this in a few days."
+        }
+        return Text(title = title, body = body)
     }
 }

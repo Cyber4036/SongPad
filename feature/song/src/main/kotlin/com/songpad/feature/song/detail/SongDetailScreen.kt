@@ -102,6 +102,7 @@ import com.songpad.core.model.lyrics.Section
 import com.songpad.core.model.lyrics.SectionTag
 import com.songpad.core.model.note.Note
 import com.songpad.core.model.note.NoteValidation
+import com.songpad.core.model.nudge.ReminderPreset
 import com.songpad.core.model.song.SongActivity
 import com.songpad.core.model.song.SongStatus
 import com.songpad.core.model.take.Take
@@ -249,6 +250,12 @@ fun SongDetailScreen(
                                     icon = Icons.Filled.Share,
                                     contentDescription = "Export",
                                     onClick = { onExport(s.song.id) },
+                                    outlined = true,
+                                )
+                                IconAction(
+                                    icon = Icons.Filled.MoreVert,
+                                    contentDescription = "Song options",
+                                    onClick = { viewModel.showDialog(SongDetailDialog.SongOptions) },
                                     outlined = true,
                                 )
                             }
@@ -443,11 +450,67 @@ fun SongDetailScreen(
 
     when (val d = dialog) {
         SongDetailDialog.None -> Unit
+        SongDetailDialog.SongOptions -> (state as? SongDetailState.Loaded)?.let { s ->
+            val isArchived = s.song.status == SongStatus.ARCHIVED
+            val activeReminderLabel = s.activeSongReminder?.preset?.label ?: if (s.activeSongReminder != null) "Reminder set" else null
+            SongPadBottomSheet(
+                onDismiss = viewModel::closeDialog,
+                title = s.song.name,
+                subtitle = activeReminderLabel,
+            ) {
+                SheetOptionRow(
+                    label = "Rename",
+                    onClick = { viewModel.showDialog(SongDetailDialog.RenameSong) },
+                )
+                SheetOptionRow(
+                    label = if (s.activeSongReminder != null) "Set reminder ($activeReminderLabel)" else "Set reminder",
+                    onClick = { viewModel.showDialog(SongDetailDialog.SetReminder(targetTake = null)) },
+                )
+                SheetOptionRow(
+                    label = "Export",
+                    onClick = { viewModel.closeDialog(); onExport(s.song.id) },
+                )
+                SheetOptionRow(
+                    label = if (isArchived) "Unarchive" else "Archive",
+                    onClick = { viewModel.toggleArchived(); viewModel.closeDialog() },
+                )
+                SheetOptionRow(
+                    label = "Delete song",
+                    destructive = true,
+                    onClick = { viewModel.showDialog(SongDetailDialog.ConfirmDeleteSong) },
+                )
+            }
+        }
+        is SongDetailDialog.SetReminder -> (state as? SongDetailState.Loaded)?.let { s ->
+            val active = if (d.targetTake != null) s.activeTakeReminders[d.targetTake.id] else s.activeSongReminder
+            val targetTitle = d.targetTake?.name ?: s.song.name
+            SongPadBottomSheet(
+                onDismiss = viewModel::closeDialog,
+                title = "Set reminder",
+                subtitle = targetTitle,
+            ) {
+                ReminderPreset.entries.forEach { preset ->
+                    SheetOptionRow(
+                        label = preset.label,
+                        onClick = { viewModel.setReminder(preset, d.targetTake) },
+                    )
+                }
+                if (active != null) {
+                    SheetOptionRow(
+                        label = "Clear",
+                        destructive = true,
+                        onClick = { viewModel.clearReminder(d.targetTake) },
+                    )
+                }
+            }
+        }
         SongDetailDialog.RenameSong -> (state as? SongDetailState.Loaded)?.let { s ->
             TextInputDialog("Rename song", "Song name", s.song.name, "Rename", onConfirm = viewModel::renameSong, onDismiss = viewModel::closeDialog)
         }
         is SongDetailDialog.TakeOptions -> (state as? SongDetailState.Loaded)?.let { s ->
             val isPlaying = s.nowPlaying?.take?.id == d.take.id && s.nowPlaying.isPlaying
+            val takeReminder = s.activeTakeReminders[d.take.id]
+            val reminderSuffix = takeReminder?.preset?.label ?: if (takeReminder != null) "Set" else null
             SongPadBottomSheet(
                 onDismiss = viewModel::closeDialog,
                 title = d.take.name,
@@ -460,6 +523,10 @@ fun SongDetailScreen(
                 SheetOptionRow(
                     label = "Rename",
                     onClick = { viewModel.showDialog(SongDetailDialog.RenameTake(d.take)) },
+                )
+                SheetOptionRow(
+                    label = if (reminderSuffix != null) "Set reminder ($reminderSuffix)" else "Set reminder",
+                    onClick = { viewModel.showDialog(SongDetailDialog.SetReminder(targetTake = d.take)) },
                 )
                 SheetOptionRow(
                     label = "Duplicate",

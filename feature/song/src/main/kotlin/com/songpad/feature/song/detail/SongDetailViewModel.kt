@@ -7,6 +7,7 @@ import com.songpad.core.model.audio.PlaybackSource
 import com.songpad.core.model.audio.PlaybackState
 import com.songpad.core.model.data.LyricsRepository
 import com.songpad.core.model.data.NoteRepository
+import com.songpad.core.model.data.NudgeRepository
 import com.songpad.core.model.data.SongRepository
 import com.songpad.core.model.data.TakeRepository
 import com.songpad.core.model.error.DomainError
@@ -18,6 +19,13 @@ import com.songpad.core.model.lyrics.SectionTag
 import com.songpad.core.model.midi.PianoNoteTimeline
 import com.songpad.core.model.note.NoteDraft
 import com.songpad.core.model.note.NoteValidation
+import com.songpad.core.model.nudge.NudgeCandidate
+import com.songpad.core.model.nudge.NudgeKind
+import com.songpad.core.model.nudge.ReminderCodec
+import com.songpad.core.model.nudge.ReminderItem
+import com.songpad.core.model.nudge.ReminderPreset
+import com.songpad.core.model.nudge.ReminderScheduler
+import com.songpad.core.model.nudge.ReminderSummary
 import com.songpad.core.model.piano.PianoSamplerEngine
 import com.songpad.core.model.song.SongDetail
 import com.songpad.core.model.song.SongStatusTransitions
@@ -25,6 +33,7 @@ import com.songpad.core.model.song.SongFilter
 import com.songpad.core.model.take.Take
 import com.songpad.core.model.take.TakeStatus
 import com.songpad.core.model.take.TakeType
+import com.songpad.core.model.time.Clock
 import com.songpad.core.model.usecase.AssignTakeToSongUseCase
 import com.songpad.core.model.usecase.CaptureSession
 import com.songpad.core.model.usecase.DiscardRecordingUseCase
@@ -76,6 +85,9 @@ class SongDetailViewModel @Inject constructor(
     private val importer: SongPadImporter? = null,
     private val pianoTimelineLoader: PianoTimelineLoader = PianoTimelineLoader { PianoNoteTimeline.EMPTY },
     private val pianoSampler: PianoSamplerEngine? = null,
+    private val nudges: NudgeRepository? = null,
+    private val reminderScheduler: ReminderScheduler? = null,
+    private val clock: Clock = Clock.SYSTEM,
 ) : ViewModel() {
 
     private var pianoAuditionArmed = false
@@ -126,14 +138,28 @@ class SongDetailViewModel @Inject constructor(
     private val detail = songId.filterNotNull().flatMapLatest { songs.observeSong(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val reminderSummary: StateFlow<ReminderSummary> =
+        (nudges?.observeHistory()?.map { list -> ReminderCodec.summarize(list, clock.nowMillis()) }
+            ?: kotlinx.coroutines.flow.flowOf(ReminderSummary()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReminderSummary())
+
     val state: StateFlow<SongDetailState> = combine(
         combine(detail, tab, takeFilter, playback.state, peaksVersion) { d, t, f, p, _ -> Quad(d, t, f, p) },
-        lyricsUi, notesUi, unavailable, takeSelection,
-    ) { (d, t, f, p), lu, nu, un, sel ->
-        if (d == null) SongDetailState.NotFound else build(d, t, f, p, lu, nu, un, sel)
+        combine(lyricsUi, notesUi, unavailable, takeSelection, reminderSummary) { lu, nu, un, sel, rs ->
+            UiTuple(lu, nu, un, sel, rs)
+        },
+    ) { (d, t, f, p), (lu, nu, un, sel, rs) ->
+        if (d == null) SongDetailState.NotFound else build(d, t, f, p, lu, nu, un, sel, rs)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SongDetailState.Loading)
 
     private data class Quad(val detail: SongDetail?, val tab: SongDetailTab, val filter: TakeFilter, val playback: PlaybackState)
+    private data class UiTuple(
+        val lyricsUi: LyricsUi,
+        val notesUi: NotesUi,
+        val unavailable: Pair<String, String>?,
+        val takeSelection: Set<String>?,
+        val reminders: ReminderSummary,
+    )
 
     fun bind(id: String, initialTab: SongDetailTab = SongDetailTab.HOME) {
         viewModelScope.launch { lyricsRepo.flushDrafts().report() }
@@ -228,6 +254,56 @@ class SongDetailViewModel @Inject constructor(
         stopIfPlayingSong()
         songs.softDelete(id).report().onSuccess { _navigateToLibrary.tryEmit(Unit) }
         closeDialog()
+    }
+
+    // ── Reminders (WorkManager-backed, no AlarmManager) ──
+    fun setReminder(preset: ReminderPreset, targetTake: Take? = null) = viewModelScope.launch {
+        val repo = nudges ?: return@launch
+        val loaded = state.value as? SongDetailState.Loaded ?: return@launch
+        val targetSongId = loaded.song.id
+        val targetTakeId = targetTake?.id
+        clearRemindersForTargetInternal(repo, targetSongId, targetTakeId)
+
+        val now = clock.nowMillis()
+        val dueAtMillis = now + preset.offsetMillis
+        val targetName = targetTake?.name ?: loaded.song.name
+        val title = "Reminder: \"$targetName\""
+        val message = when (preset) {
+            ReminderPreset.LATER_TODAY -> "Come back to this later today."
+            ReminderPreset.TOMORROW -> "Revisit this tomorrow."
+            ReminderPreset.IN_3_DAYS -> "Revisit this in 3 days."
+        }
+        val candidate = NudgeCandidate(
+            kind = NudgeKind.USER_REMINDER,
+            targetSongId = targetSongId,
+            targetTakeId = targetTakeId,
+            songName = loaded.song.name,
+        )
+        repo.record(candidate, title, ReminderCodec.encodeBody(dueAtMillis, preset, message))
+            .report()
+            .onSuccess { recorded ->
+                val item = ReminderCodec.toReminderItem(recorded, now)
+                reminderScheduler?.schedule(item)
+            }
+        closeDialog()
+    }
+
+    fun clearReminder(targetTake: Take? = null) = viewModelScope.launch {
+        val repo = nudges ?: return@launch
+        val targetSongId = songId.value ?: return@launch
+        clearRemindersForTargetInternal(repo, targetSongId, targetTake?.id)
+        closeDialog()
+    }
+
+    private suspend fun clearRemindersForTargetInternal(repo: NudgeRepository, songId: String, takeId: String?) {
+        val matching = repo.observeHistory().first().filter { n ->
+            !n.meta.deleted && !n.isRead && n.targetSongId == songId && n.targetTakeId == takeId
+        }
+        matching.forEach { n ->
+            repo.markRead(n.id).report()
+            reminderScheduler?.cancel(n.id)
+        }
+        reminderScheduler?.cancelForTarget(songId, takeId)
     }
 
     // ── Takes ──
@@ -536,6 +612,7 @@ class SongDetailViewModel @Inject constructor(
         nu: NotesUi,
         un: Pair<String, String>?,
         sel: Set<String>?,
+        reminders: ReminderSummary,
     ): SongDetailState.Loaded {
         val filtered = d.takes.filter { f.type == null || it.type == f.type }
         val visibleIds = filtered.mapTo(HashSet()) { it.id }
@@ -567,7 +644,23 @@ class SongDetailViewModel @Inject constructor(
             NotesUi.Saved -> NotesState.Saved(d.notes)
             NotesUi.Idle -> if (d.notes.isEmpty()) NotesState.Empty() else NotesState.Saved(d.notes)
         }
-        return SongDetailState.Loaded(d.song, t, d.recentActivity, takeState, lyricsState, notesState, nowPlaying, inSelectionMode, selectedIds)
+        val activeSongReminder = reminders.reminders.firstOrNull {
+            it.targetSongId == d.song.id && it.targetTakeId == null && !it.isRead
+        }
+        val activeTakeReminders = reminders.activeByTakeId.filterValues { it.targetSongId == d.song.id }
+        return SongDetailState.Loaded(
+            d.song,
+            t,
+            d.recentActivity,
+            takeState,
+            lyricsState,
+            notesState,
+            nowPlaying,
+            inSelectionMode,
+            selectedIds,
+            activeSongReminder = activeSongReminder,
+            activeTakeReminders = activeTakeReminders,
+        )
     }
 
     private fun nowPlayingFrom(d: SongDetail, p: PlaybackState): NowPlaying? {

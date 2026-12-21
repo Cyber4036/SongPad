@@ -42,18 +42,17 @@ class NudgeWorker @AssistedInject constructor(
     }
 }
 
-/** Exactly the §11.1 configuration. Idempotent (KEEP). */
+/**
+ * Automatic periodic nudges have been replaced by user-controlled Reminders ([ReminderWorker]).
+ * Calling [schedule] cancels any legacy periodic nudge work so automatic prompts no longer fire.
+ * Strictly WorkManager only — never AlarmManager (ADR-0017 / ADR-0028).
+ */
 object NudgeScheduler {
     fun schedule(context: Context) {
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            NudgeWorker.NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<NudgeWorker>(24, TimeUnit.HOURS, 6, TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
-                .build(),
-        )
+        cancel(context)
     }
 
-    fun cancel(context: Context) { WorkManager.getInstance(context).cancelUniqueWork(NudgeWorker.NAME) }
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(NudgeWorker.NAME)
+    }
 }

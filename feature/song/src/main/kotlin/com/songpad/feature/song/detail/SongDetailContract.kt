@@ -4,6 +4,7 @@ import com.songpad.core.model.lyrics.LyricsDocument
 import com.songpad.core.model.lyrics.Section
 import com.songpad.core.model.midi.PianoNoteTimeline
 import com.songpad.core.model.note.Note
+import com.songpad.core.model.nudge.ReminderItem
 import com.songpad.core.model.song.Song
 import com.songpad.core.model.song.SongActivity
 import com.songpad.core.model.take.Take
@@ -81,11 +82,15 @@ sealed interface SongDetailState {
         val nowPlaying: NowPlaying?,
         val isTakeSelectionMode: Boolean = false,
         val selectedTakeIds: Set<String> = emptySet(),
+        val activeSongReminder: ReminderItem? = null,
+        val activeTakeReminders: Map<String, ReminderItem> = emptyMap(),
     ) : SongDetailState
 }
 
 sealed interface SongDetailDialog {
     data object None : SongDetailDialog
+    data object SongOptions : SongDetailDialog
+    data class SetReminder(val targetTake: Take? = null) : SongDetailDialog
     data object RenameSong : SongDetailDialog
     data class TakeOptions(val take: Take) : SongDetailDialog
     data class RenameTake(val take: Take) : SongDetailDialog

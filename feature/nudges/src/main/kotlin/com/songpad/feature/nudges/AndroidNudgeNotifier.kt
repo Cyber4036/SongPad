@@ -61,8 +61,8 @@ class AndroidNudgeNotifier @Inject constructor(@ApplicationContext private val c
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Gentle nudges", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Occasional reminders about ideas you started. Never more than one a day."
+                NotificationChannel(CHANNEL_ID, "Reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Reminders you set on your songs and takes."
                 },
             )
         }
