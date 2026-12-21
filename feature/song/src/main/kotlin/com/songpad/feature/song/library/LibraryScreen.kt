@@ -42,7 +42,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,11 +96,11 @@ import com.songpad.core.model.usecase.DurationFormat
 import com.songpad.core.ui.components.ConfirmDialog
 import com.songpad.core.ui.components.EmptyLibraryState
 import com.songpad.core.ui.components.EmptyState
+import com.songpad.core.ui.components.ExpandableSearchBar
 import com.songpad.core.ui.components.FilterPill
-import com.songpad.core.ui.components.IconAction
+import com.songpad.core.ui.components.HeaderActionCluster
 import com.songpad.core.ui.components.ImportBottomSheet
 import com.songpad.core.ui.components.InlineDisclosure
-import com.songpad.core.ui.components.PillSearchBar
 import com.songpad.core.ui.components.PrimaryButton
 import com.songpad.core.ui.components.RibbonPlayer
 import com.songpad.core.ui.components.SecondaryButton
@@ -132,6 +132,8 @@ fun LibraryScreen(
     onOpenSong: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenReminders: () -> Unit = {},
+    hasUnreadReminders: Boolean = false,
     onRecord: () -> Unit,
     onLaunchPiano: () -> Unit = {},
     onLaunchLyrics: () -> Unit = {},
@@ -147,7 +149,14 @@ fun LibraryScreen(
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val isSearchActive = searchExpanded || query.isNotEmpty()
+
     BackHandler(enabled = state.isTakeSelectionMode) { viewModel.exitTakeSelectionMode() }
+    BackHandler(enabled = isSearchActive) {
+        searchExpanded = false
+        viewModel.setSearchQuery("")
+    }
 
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -161,15 +170,29 @@ fun LibraryScreen(
         Column(Modifier.fillMaxSize()) {
             // Clean header without "Caught so far" kicker line
             LibraryHeader(
-                onImport = viewModel::openImportSheet,
+                hasUnreadReminders = hasUnreadReminders,
+                searchActive = isSearchActive,
+                onSearchClick = {
+                    if (isSearchActive) {
+                        searchExpanded = false
+                        viewModel.setSearchQuery("")
+                    } else {
+                        searchExpanded = true
+                    }
+                },
+                onOpenReminders = onOpenReminders,
                 onOpenSettings = onOpenSettings,
             )
 
-            PillSearchBar(
+            ExpandableSearchBar(
+                expanded = isSearchActive,
                 query = query,
                 onQueryChange = viewModel::setSearchQuery,
+                onCollapse = {
+                    searchExpanded = false
+                    viewModel.setSearchQuery("")
+                },
                 placeholder = "Search songs, lyrics, notes",
-                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs),
             )
 
             if (query.trim().isNotEmpty()) {
@@ -1022,7 +1045,10 @@ private fun RecoveryBanner(state: AudioRecoveryManager.RecoveryState, vm: Librar
 
 @Composable
 private fun LibraryHeader(
-    onImport: () -> Unit,
+    hasUnreadReminders: Boolean,
+    searchActive: Boolean,
+    onSearchClick: () -> Unit,
+    onOpenReminders: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val c = SongPadTheme.colors
@@ -1049,23 +1075,13 @@ private fun LibraryHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            IconAction(
-                icon = SongPadIcons.Upload,
-                contentDescription = "Import",
-                onClick = onImport,
-                outlined = true,
-            )
-            IconAction(
-                icon = Icons.Filled.Settings,
-                contentDescription = "Settings",
-                onClick = onOpenSettings,
-                outlined = true,
-            )
-        }
+        HeaderActionCluster(
+            onSearchClick = onSearchClick,
+            onRemindersClick = onOpenReminders,
+            onSettingsClick = onOpenSettings,
+            hasUnreadReminders = hasUnreadReminders,
+            searchActive = searchActive,
+        )
     }
 }
 

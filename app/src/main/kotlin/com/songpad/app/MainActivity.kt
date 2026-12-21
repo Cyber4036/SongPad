@@ -191,6 +191,8 @@ fun SongPadApp(viewModel: MainViewModel) {
                             onOpenSong = { push(SongDetailKey(it)) },
                             onOpenSearch = { push(SearchKey()) },
                             onOpenSettings = { push(SettingsKey) },
+                            onOpenReminders = { showRemindersSheet = true },
+                            hasUnreadReminders = reminderSummary.hasUnread,
                             onRecord = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = true, openLyrics = false)) },
                             onLaunchPiano = { push(RecordKey(songId = null, initialType = "PIANO", autoStart = false, openLyrics = false)) },
                             onLaunchLyrics = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = false, openLyrics = true)) },
