@@ -6,6 +6,7 @@ import com.songpad.core.data.testing.FakeAudioRecorderEngine
 import com.songpad.core.data.testing.FakeLyricsRepository
 import com.songpad.core.data.testing.FakeMidiCaptureEngine
 import com.songpad.core.data.testing.FakeNoteRepository
+import com.songpad.core.data.testing.FakeNudgeRepository
 import com.songpad.core.data.testing.FakePlaybackController
 import com.songpad.core.data.testing.FakeSearchEngine
 import com.songpad.core.data.testing.FakeSettingsRepository
@@ -17,6 +18,8 @@ import com.songpad.core.data.testing.InMemoryStore
 import com.songpad.core.model.audio.PlaybackSource
 import com.songpad.core.model.lyrics.SectionTag
 import com.songpad.core.model.logging.Logger
+import com.songpad.core.model.nudge.NudgeCandidate
+import com.songpad.core.model.nudge.NudgeKind
 import com.songpad.core.model.song.SongFilter
 import com.songpad.core.model.song.SongStatus
 import com.songpad.core.model.state.QualityDisclosureState
@@ -44,7 +47,9 @@ import com.songpad.feature.song.detail.SongDetailTab
 import com.songpad.feature.song.detail.SongDetailViewModel
 import com.songpad.feature.song.detail.TakeFilter
 import com.songpad.feature.song.detail.TakeListState
+import com.songpad.feature.song.library.LibraryFilter
 import com.songpad.feature.song.library.LibrarySheet
+import com.songpad.feature.song.library.LibrarySortOrder
 import com.songpad.feature.song.library.LibraryState
 import com.songpad.feature.song.library.LibraryViewModel
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +76,7 @@ class SongViewModelsTest {
     private val takes = FakeTakeRepository(store)
     private val lyrics = FakeLyricsRepository(store)
     private val notes = FakeNoteRepository(store)
+    private val nudges = FakeNudgeRepository(store)
     private val settings = FakeSettingsRepository()
     private val playback = FakePlaybackController()
     private val engine = FakeAudioRecorderEngine()
@@ -85,7 +91,7 @@ class SongViewModelsTest {
     private fun library() = LibraryViewModel(
         songs, takes, settings, CreateSongFromTakeUseCase(songs), AssignTakeToSongUseCase(takes, songs),
         AudioRecoveryManager(takes), RecoverTakeUseCase(takes, transcodes, store.clock), playback, { FloatArray(0) }, Logger.Noop, search,
-        lyrics, CreateSongFromLyricsUseCase(songs, lyrics), AssignLyricsToSongUseCase(lyrics, songs),
+        lyrics, CreateSongFromLyricsUseCase(songs, lyrics), AssignLyricsToSongUseCase(lyrics, songs), nudges,
     )
     private fun detail() = SongDetailViewModel(
         songs, takes, lyrics, notes, playback, RenameTakeUseCase(takes),
@@ -152,7 +158,7 @@ class SongViewModelsTest {
         val vm = LibraryViewModel(
             songs, takes, settings, CreateSongFromTakeUseCase(songs), AssignTakeToSongUseCase(takes, songs),
             recoveryManager, RecoverTakeUseCase(takes, transcodes, store.clock), playback, { FloatArray(0) }, Logger.Noop, search,
-            lyrics, CreateSongFromLyricsUseCase(songs, lyrics), AssignLyricsToSongUseCase(lyrics, songs),
+            lyrics, CreateSongFromLyricsUseCase(songs, lyrics), AssignLyricsToSongUseCase(lyrics, songs), nudges,
         )
         subscribe(vm.state, vm.recoveryState)
         val real = OrphanedTake("orphan-1", TakePaths.pcm("orphan-1") + ".tmp", AudioFormat.BYTES_PER_MS * 5_000L, hasDbRow = false, hasEventsLog = true, songId = null)
@@ -490,5 +496,52 @@ class SongViewModelsTest {
         populated = vm.state.value as LibraryState.Populated
         assertThat(populated.isTakeSelectionMode).isFalse()
         assertThat(populated.unassignedTakes.map { it.id }).containsExactly(u2.id)
+    }
+
+    @Test
+    fun `library - sort options reorder songs and reminders filter isolates active reminders`() = runTest(dispatcher) {
+        val alpha = songs.create("Zebra Song").getOrThrow()
+        store.clock.advance(1_000L)
+        val beta = songs.create("Alpha Song").getOrThrow()
+        store.clock.advance(1_000L)
+        val gamma = songs.create("Middle Song").getOrThrow()
+        // Update Zebra most recently so LAST_UPDATED != DATE_CREATED != TITLE_AZ
+        store.clock.advance(1_000L)
+        songs.toggleFavorite(alpha.id).getOrThrow()
+
+        nudges.record(
+            NudgeCandidate(NudgeKind.USER_REMINDER, beta.id, null, beta.name),
+            title = "Reminder for Alpha",
+            body = "Check chorus",
+        ).getOrThrow()
+
+        val vm = library()
+        subscribe(vm.state, vm.sheet)
+        advanceUntilIdle()
+
+        // Default sort is LAST_UPDATED
+        val initial = vm.state.value as LibraryState.Populated
+        assertThat(initial.sortOrder).isEqualTo(LibrarySortOrder.LAST_UPDATED)
+        assertThat(initial.songs.map { it.id }).containsExactly(alpha.id, gamma.id, beta.id).inOrder()
+        assertThat(initial.activeReminderSongIds).containsExactly(beta.id)
+
+        // Sort sheet opens and switches to DATE_CREATED
+        vm.openSortSheet()
+        assertThat(vm.sheet.value).isEqualTo(LibrarySheet.SortOptions)
+        vm.setSortOrder(LibrarySortOrder.DATE_CREATED); advanceUntilIdle()
+        assertThat(vm.sheet.value).isEqualTo(LibrarySheet.None)
+        assertThat((vm.state.value as LibraryState.Populated).songs.map { it.id })
+            .containsExactly(gamma.id, beta.id, alpha.id).inOrder()
+
+        // Sort switches to TITLE_AZ
+        vm.setSortOrder(LibrarySortOrder.TITLE_AZ); advanceUntilIdle()
+        assertThat((vm.state.value as LibraryState.Populated).songs.map { it.name })
+            .containsExactly("Alpha Song", "Middle Song", "Zebra Song").inOrder()
+
+        // Reminders filter shows only songs with unread active USER_REMINDER
+        vm.setFilter(LibraryFilter.REMINDERS); advanceUntilIdle()
+        val filtered = vm.state.value as LibraryState.Filtered
+        assertThat(filtered.filter).isEqualTo(LibraryFilter.REMINDERS)
+        assertThat(filtered.songs.map { it.id }).containsExactly(beta.id)
     }
 }

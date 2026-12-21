@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -20,8 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.songpad.core.ui.icons.SongPadIcons
 import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadTheme
 import com.songpad.core.ui.theme.Spacing
@@ -41,7 +45,7 @@ fun EmptyState(
     Column(
         modifier.fillMaxWidth().padding(Spacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalArrangement = Arrangement.Center,
     ) {
         if (customBadge != null) {
             customBadge()
@@ -50,10 +54,51 @@ fun EmptyState(
                 Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(28.dp))
             }
         }
-        Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, color = c.text)
-        Text(body, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = c.textSecondary)
-        if (actionLabel != null && onAction != null) PrimaryButton(actionLabel, onAction)
+        Spacer(Modifier.height(Spacing.lg))
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+            color = c.text,
+        )
+        Spacer(Modifier.height(Spacing.sm))
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = c.textSecondary,
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(Spacing.lg))
+            PrimaryButton(actionLabel, onAction)
+        }
     }
+}
+
+/**
+ * Dedicated empty-library state reusing the circular theme-adapting monochrome [SongPadBrandTile],
+ * concise onboarding copy, and a single primary "Start recording" CTA button.
+ */
+@Composable
+fun EmptyLibraryState(
+    onStartRecording: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EmptyState(
+        icon = SongPadIcons.MusicNote,
+        title = "No songs yet",
+        body = "Tap the record button below to catch an idea. You don't even have to name it.",
+        actionLabel = "Start recording",
+        onAction = onStartRecording,
+        customBadge = {
+            SongPadBrandTile(
+                size = 76.dp,
+                elevation = 2.dp,
+                modifier = Modifier.testTag("empty_library_brand_badge"),
+            )
+        },
+        modifier = modifier,
+    )
 }
 
 /**

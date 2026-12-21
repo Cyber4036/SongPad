@@ -10,11 +10,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,7 +43,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -67,6 +75,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -85,7 +94,7 @@ import com.songpad.core.model.take.TakeStatus
 import com.songpad.core.model.take.TakeType
 import com.songpad.core.model.usecase.DurationFormat
 import com.songpad.core.ui.components.ConfirmDialog
-import com.songpad.core.ui.components.EditorialHeader
+import com.songpad.core.ui.components.EmptyLibraryState
 import com.songpad.core.ui.components.EmptyState
 import com.songpad.core.ui.components.FilterPill
 import com.songpad.core.ui.components.IconAction
@@ -150,29 +159,10 @@ fun LibraryScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            EditorialHeader(
-                kicker = "Caught so far",
-                title = "Songs",
-                leadingContent = {
-                    SongPadBrandTile(
-                        size = 40.dp,
-                        modifier = Modifier.testTag("library_brand_badge"),
-                    )
-                },
-                actions = {
-                    IconAction(
-                        icon = SongPadIcons.Upload,
-                        contentDescription = "Import",
-                        onClick = viewModel::openImportSheet,
-                        outlined = true,
-                    )
-                    IconAction(
-                        icon = Icons.Filled.Settings,
-                        contentDescription = "Settings",
-                        onClick = onOpenSettings,
-                        outlined = true,
-                    )
-                },
+            // Clean header without "Caught so far" kicker line
+            LibraryHeader(
+                onImport = viewModel::openImportSheet,
+                onOpenSettings = onOpenSettings,
             )
 
             PillSearchBar(
@@ -195,16 +185,12 @@ fun LibraryScreen(
                 )
             } else {
                 RecoveryBanner(recovery, viewModel)
-                Row(
-                    Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = Spacing.screen, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    SongFilter.entries.forEach { f ->
-                        FilterPill(text = f.label(), selected = state.filter == f, onClick = { viewModel.setFilter(f) })
-                    }
-                }
+                LibraryFilterSortRow(
+                    selectedFilter = state.filter,
+                    sortOrder = state.sortOrder,
+                    onOpenSort = viewModel::openSortSheet,
+                    onSelectFilter = viewModel::setFilter,
+                )
                 (state.disclosure as? QualityDisclosureState.FirstSaveDisclosure)?.let {
                     InlineDisclosure(
                         text = "Recording in Standard quality. Lossless uses about 3× the space and applies to new recordings only.",
@@ -223,23 +209,36 @@ fun LibraryScreen(
                 }
                 when (val s = state) {
                     is LibraryState.Loading -> Unit
-                    is LibraryState.EmptyLibrary -> EmptyState(
-                        icon = SongPadIcons.MusicNote,
-                        title = "No songs yet",
-                        body = "Tap Record below to catch an idea. You don't even have to name it.",
-                        actionLabel = "Record",
-                        onAction = onRecord,
-                        customBadge = {
-                            SongPadBrandTile(
-                                size = 72.dp,
-                                elevation = 4.dp,
-                                modifier = Modifier.testTag("empty_library_brand_badge"),
-                            )
-                        },
+                    is LibraryState.EmptyLibrary -> EmptyLibraryState(
+                        onStartRecording = onRecord,
                         modifier = Modifier.weight(1f),
                     )
-                    is LibraryState.Populated -> SongList(s.songs, s.unassignedTakes, s.unassignedLyrics, s.nowPlaying, s.filter, s.isTakeSelectionMode, s.selectedTakeIds, onOpenSong, viewModel, Modifier.weight(1f))
-                    is LibraryState.Filtered -> SongList(s.songs, s.unassignedTakes, s.unassignedLyrics, s.nowPlaying, s.filter, s.isTakeSelectionMode, s.selectedTakeIds, onOpenSong, viewModel, Modifier.weight(1f))
+                    is LibraryState.Populated -> SongList(
+                        songs = s.songs,
+                        unassigned = s.unassignedTakes,
+                        unassignedLyrics = s.unassignedLyrics,
+                        nowPlaying = s.nowPlaying,
+                        filter = s.filter,
+                        activeReminderSongIds = s.activeReminderSongIds,
+                        isTakeSelectionMode = s.isTakeSelectionMode,
+                        selectedTakeIds = s.selectedTakeIds,
+                        onOpenSong = onOpenSong,
+                        vm = viewModel,
+                        modifier = Modifier.weight(1f),
+                    )
+                    is LibraryState.Filtered -> SongList(
+                        songs = s.songs,
+                        unassigned = s.unassignedTakes,
+                        unassignedLyrics = s.unassignedLyrics,
+                        nowPlaying = s.nowPlaying,
+                        filter = s.filter,
+                        activeReminderSongIds = s.activeReminderSongIds,
+                        isTakeSelectionMode = s.isTakeSelectionMode,
+                        selectedTakeIds = s.selectedTakeIds,
+                        onOpenSong = onOpenSong,
+                        vm = viewModel,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
@@ -299,21 +298,26 @@ fun LibraryScreen(
                 }
             }
         }
-
-        // Floating Lyrics (higher) and Piano (lower) quick-launch icons in the lower-right corner above the bottom bar
-        if (!state.isTakeSelectionMode && state.nowPlaying == null) {
-            com.songpad.core.ui.components.CaptureQuickActions(
-                onLaunchLyrics = onLaunchLyrics,
-                onLaunchPiano = onLaunchPiano,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 18.dp, bottom = 16.dp),
-            )
-        }
     }
 
     when (val sh = sheet) {
         LibrarySheet.None -> Unit
+        LibrarySheet.SortOptions -> SongPadBottomSheet(
+            onDismiss = viewModel::closeSheet,
+            title = "Sort songs",
+            subtitle = "Choose how your library is ordered.",
+        ) {
+            LibrarySortOrder.entries.forEach { order ->
+                val isSelected = state.sortOrder == order
+                SheetOptionRow(
+                    label = order.label,
+                    meta = if (isSelected) "Active" else null,
+                    accent = isSelected,
+                    onClick = { viewModel.setSortOrder(order) },
+                    modifier = Modifier.testTag("sort_option_${order.name}"),
+                )
+            }
+        }
         is LibrarySheet.UnfiledTakeOptions -> {
             val isPlaying = state.nowPlaying?.take?.id == sh.take.id && state.nowPlaying?.isPlaying == true
             SongPadBottomSheet(
@@ -1017,12 +1021,245 @@ private fun RecoveryBanner(state: AudioRecoveryManager.RecoveryState, vm: Librar
 }
 
 @Composable
+private fun LibraryHeader(
+    onImport: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val c = SongPadTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = Spacing.screen, end = Spacing.screen, top = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SongPadBrandTile(
+            size = 40.dp,
+            modifier = Modifier.testTag("library_brand_badge"),
+        )
+        Text(
+            text = "Songs",
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontFamily = SongPadFonts.heading,
+                fontSize = 25.sp,
+                lineHeight = 29.sp,
+            ),
+            color = c.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            IconAction(
+                icon = SongPadIcons.Upload,
+                contentDescription = "Import",
+                onClick = onImport,
+                outlined = true,
+            )
+            IconAction(
+                icon = Icons.Filled.Settings,
+                contentDescription = "Settings",
+                onClick = onOpenSettings,
+                outlined = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryFilterSortRow(
+    selectedFilter: LibraryFilter,
+    sortOrder: LibrarySortOrder,
+    onOpenSort: () -> Unit,
+    onSelectFilter: (LibraryFilter) -> Unit,
+) {
+    val c = SongPadTheme.colors
+    val isCustomSort = sortOrder != LibrarySortOrder.LAST_UPDATED
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(Spacing.screen))
+        Surface(
+            onClick = onOpenSort,
+            shape = CircleShape,
+            color = if (isCustomSort) c.accentSoft else Color.Transparent,
+            contentColor = if (isCustomSort) c.accent else c.text.copy(alpha = 0.78f),
+            border = BorderStroke(1.dp, if (isCustomSort) c.accent.copy(alpha = 0.45f) else c.divider),
+            modifier = Modifier
+                .size(34.dp)
+                .testTag("library_sort_button"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.SwapVert,
+                    contentDescription = "Sort songs (${sortOrder.label})",
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 8.dp)
+                .width(1.dp)
+                .height(20.dp)
+                .background(c.divider),
+        )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LibraryFilter.entries.forEach { f ->
+                FilterPill(
+                    text = f.label(),
+                    selected = selectedFilter == f,
+                    onClick = { onSelectFilter(f) },
+                    modifier = Modifier.testTag("library_filter_${f.name}"),
+                )
+            }
+            Spacer(Modifier.width(Spacing.screen))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun LibrarySongCard(
+    song: Song,
+    hasActiveReminder: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onMoreClick: () -> Unit,
+) {
+    val c = SongPadTheme.colors
+    val shape = RoundedCornerShape(Radii.lg)
+    val takeLabel = "${song.takeCount} take${if (song.takeCount == 1) "" else "s"}"
+    val lyricLabel = if (song.sectionCount > 0) "${song.sectionCount} section${if (song.sectionCount == 1) "" else "s"}" else "No lyrics yet"
+    Surface(
+        shape = shape,
+        color = c.surface,
+        contentColor = c.text,
+        shadowElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onMoreClick,
+            ),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = song.name,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = SongPadFonts.heading,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 17.sp,
+                        lineHeight = 21.sp,
+                    ),
+                    color = c.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = if (song.isFavorite) SongPadIcons.StarFilled else SongPadIcons.StarOutline,
+                        contentDescription = if (song.isFavorite) "Remove from favorites" else "Add to favorites",
+                        tint = if (song.isFavorite) c.accent else c.text.copy(alpha = 0.40f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onMoreClick,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = SongPadIcons.MoreHoriz,
+                        contentDescription = "More options for ${song.name}",
+                        tint = c.text.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    TagChip(takeLabel, tone = TagTone.Neutral)
+                    TagChip(lyricLabel, tone = TagTone.Neutral)
+                    TagChip(song.status.chipLabel(), tone = song.status.chipTone())
+                    if (hasActiveReminder) {
+                        ReminderBadgePill(modifier = Modifier.testTag("song_reminder_badge_${song.id}"))
+                    }
+                }
+                Text(
+                    text = song.updatedAt.relativeTimeLabel(),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = c.text.copy(alpha = 0.50f),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderBadgePill(modifier: Modifier = Modifier) {
+    val c = SongPadTheme.colors
+    Row(
+        modifier = modifier
+            .background(c.accentSoft, RoundedCornerShape(Radii.tag))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = SongPadIcons.Bell,
+            contentDescription = "Has active reminder",
+            tint = c.accent,
+            modifier = Modifier.size(11.dp),
+        )
+        Text(
+            text = "Reminder",
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
+            color = c.accent800,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun SongList(
     songs: List<Song>,
     unassigned: List<Take>,
     unassignedLyrics: List<LyricsDocument>,
     nowPlaying: NowPlaying?,
-    filter: SongFilter,
+    filter: LibraryFilter,
+    activeReminderSongIds: Set<String>,
     isTakeSelectionMode: Boolean,
     selectedTakeIds: Set<String>,
     onOpenSong: (String) -> Unit,
@@ -1036,7 +1273,7 @@ private fun SongList(
         contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
     ) {
-        if ((unassigned.isNotEmpty() || unassignedLyrics.isNotEmpty()) && filter == SongFilter.ALL) {
+        if ((unassigned.isNotEmpty() || unassignedLyrics.isNotEmpty()) && filter == LibraryFilter.ALL) {
             item(key = "unassigned-container") {
                 UnfiledTakesContainer(
                     headerAction = if (unassigned.isNotEmpty()) {
@@ -1136,7 +1373,8 @@ private fun SongList(
             item {
                 Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        "No ${filter.label().lowercase()} songs yet.",
+                        if (filter == LibraryFilter.REMINDERS) "No songs with active reminders yet."
+                        else "No ${filter.label().lowercase()} songs yet.",
                         color = c.textSecondary,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -1144,16 +1382,11 @@ private fun SongList(
             }
         }
         items(songs, key = { it.id }) { song ->
-            SongListItem(
-                name = song.name,
-                statusLabel = song.status.chipLabel(),
-                metaLine = song.updatedAt.relativeTimeLabel(),
-                isFavorite = song.isFavorite,
+            LibrarySongCard(
+                song = song,
+                hasActiveReminder = song.id in activeReminderSongIds,
                 onClick = { onOpenSong(song.id) },
                 onToggleFavorite = { vm.toggleFavorite(song.id) },
-                takeLabel = "${song.takeCount} take${if (song.takeCount == 1) "" else "s"}",
-                lyricLabel = if (song.sectionCount > 0) "${song.sectionCount} section${if (song.sectionCount == 1) "" else "s"}" else "No lyrics yet",
-                statusTone = song.status.chipTone(),
                 onMoreClick = { vm.openSongOptions(song) },
             )
         }

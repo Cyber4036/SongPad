@@ -188,7 +188,7 @@ fun SettingsScreen(
             SettingsGroupCard {
                 SettingRow("Microphone", if (micGranted) "Allowed — used only while recording" else "Not allowed — recording needs it", onClick = openAppSettings)
                 HorizontalDivider(color = c.divider, thickness = 1.dp)
-                SettingRow("Notifications", if (notifGranted) "Allowed — used for gentle nudges only" else "Off — nudges show only inside the app", onClick = openAppSettings)
+                SettingRow("Notifications", if (notifGranted) "Allowed — used for song & take reminders only" else "Off — reminders show only inside the app", onClick = openAppSettings)
             }
 
             SectionHeader("Storage & data")
@@ -206,12 +206,6 @@ fun SettingsScreen(
                     subtitle = "${state.takeDirCount} take${if (state.takeDirCount == 1) "" else "s"} · ${state.storageUsedBytes.mb()}",
                     onClick = viewModel::refreshStorage,
                 )
-                HorizontalDivider(color = c.divider, thickness = 1.dp)
-                SettingRow(
-                    title = "Import songs, takes or lyrics",
-                    subtitle = "Restore exported .zip / .songpad / .bin bundles, audio files, or .txt lyrics",
-                    onClick = viewModel::openImportSheet,
-                )
             }
             Spacer(Modifier.height(Spacing.xs))
             Text(
@@ -221,28 +215,28 @@ fun SettingsScreen(
                 color = c.textSecondary,
             )
 
-            SectionHeader("Nudges")
+            SectionHeader("Reminders")
             SettingsGroupCard {
                 SettingRow(
-                    title = "Gentle nudges",
-                    subtitle = "At most one a day; timing is approximate",
+                    title = "Reminder notifications",
+                    subtitle = "Only when you schedule a reminder on a song or take",
                     onClick = onOpenNudges,
                     trailing = { Switch(checked = state.nudgesEnabled, onCheckedChange = viewModel::setNudgesEnabled) },
                 )
             }
 
-            SectionHeader("Export & Import")
+            SectionHeader("Backup & Export")
             SettingsGroupCard {
                 SettingRow(
-                    title = "Formats",
-                    subtitle = "Direct .txt for lyrics, direct .mp3 / .wav / .m4a / .flac for single takes, and .zip bundles for songs.",
-                    onClick = null,
+                    title = "Import songs, takes or lyrics",
+                    subtitle = "Restore .zip, legacy .songpad / .bin bundles, standalone audio, or .txt lyrics",
+                    onClick = viewModel::openImportSheet,
                 )
                 HorizontalDivider(color = c.divider, thickness = 1.dp)
                 SettingRow(
-                    title = "Import from file",
-                    subtitle = "Supports .zip, legacy .songpad / .bin bundles, standalone audio, and .txt lyrics.",
-                    onClick = viewModel::openImportSheet,
+                    title = "Export formats",
+                    subtitle = "Direct .txt for lyrics, .mp3 / .wav / .m4a / .flac for takes, and .zip bundles for songs. Per-song export lives in each song's options sheet.",
+                    onClick = null,
                 )
             }
 
