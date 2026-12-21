@@ -37,7 +37,7 @@ data class SettingsImportSheetState(
     val importedSongId: String? = null,
 )
 
-/** Phase 0 §16 Settings: Appearance · Permissions · Storage & Data · Export & Import · About. The §4.3 quality toggle lives here. */
+/** Phase 0 §16 Settings: Appearance · Permissions · Storage & Data · Reminders · Backup & Export · About. The §4.3 quality toggle lives here. */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
