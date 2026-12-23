@@ -16,9 +16,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -144,6 +146,7 @@ fun SongPadApp(viewModel: MainViewModel) {
     val backStack = rememberNavBackStack(LibraryKey)
     val reminderSummary by viewModel.reminderSummary.collectAsStateWithLifecycle()
     var showRemindersSheet by rememberSaveable { mutableStateOf(false) }
+    var importRequestCount by rememberSaveable { mutableIntStateOf(0) }
 
     fun push(key: NavKey) { backStack.add(key) }
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
@@ -164,15 +167,6 @@ fun SongPadApp(viewModel: MainViewModel) {
     val current = backStack.lastOrNull() ?: LibraryKey
     Scaffold(
         containerColor = SongPadTheme.colors.bg,
-        bottomBar = {
-            if (current.isTopLevel) {
-                SongPadBottomBar(
-                    onLyrics = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = false, openLyrics = true)) },
-                    onPiano = { push(RecordKey(songId = null, initialType = "PIANO", autoStart = false, openLyrics = false)) },
-                    onRecord = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = true, openLyrics = false)) },
-                )
-            }
-        },
     ) { padding ->
         Box(
             Modifier
@@ -193,6 +187,7 @@ fun SongPadApp(viewModel: MainViewModel) {
                             onOpenSettings = { push(SettingsKey) },
                             onOpenReminders = { showRemindersSheet = true },
                             hasUnreadReminders = reminderSummary.hasUnread,
+                            importRequestCount = importRequestCount,
                             onRecord = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = true, openLyrics = false)) },
                             onLaunchPiano = { push(RecordKey(songId = null, initialType = "PIANO", autoStart = false, openLyrics = false)) },
                             onLaunchLyrics = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = false, openLyrics = true)) },
@@ -247,6 +242,17 @@ fun SongPadApp(viewModel: MainViewModel) {
                     }
                 },
             )
+            if (current.isTopLevel) {
+                SongPadBottomBar(
+                    onLyrics = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = false, openLyrics = true)) },
+                    onPiano = { push(RecordKey(songId = null, initialType = "PIANO", autoStart = false, openLyrics = false)) },
+                    onRecord = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = true, openLyrics = false)) },
+                    onImportFile = { importRequestCount++ },
+                    onExportBackup = { push(SettingsKey) },
+                    onShareTakes = { push(SettingsKey) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         }
     }
 

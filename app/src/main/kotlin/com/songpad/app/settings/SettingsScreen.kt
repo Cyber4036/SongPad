@@ -9,9 +9,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,12 +23,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,7 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -49,7 +59,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.songpad.app.BuildConfig
 import com.songpad.core.model.take.QualityMode
 import com.songpad.core.ui.components.ImportBottomSheet
-import com.songpad.core.ui.components.SectionHeader
 import com.songpad.core.ui.components.SettingRow
 import com.songpad.core.ui.components.SettingsGroupCard
 import com.songpad.core.ui.components.SongPadBottomSheet
@@ -57,7 +66,6 @@ import com.songpad.core.ui.components.SongPadBrandTile
 import com.songpad.core.ui.components.SongPadTopBar
 import com.songpad.core.ui.components.TagChip
 import com.songpad.core.ui.components.TagTone
-import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadFonts
 import com.songpad.core.ui.theme.SongPadTheme
 import com.songpad.core.ui.theme.Spacing
@@ -74,7 +82,6 @@ fun SettingsScreen(
     val showLicenses by viewModel.showLicenses.collectAsStateWithLifecycle()
     val importSheet by viewModel.importSheet.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val c = SongPadTheme.colors
     val sysDark = isSystemInDarkTheme()
     val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     val notifGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -94,205 +101,30 @@ fun SettingsScreen(
         }
     }
 
-    val currentVariant = ThemeVariant.fromName(state.themeVariant)
-    val isMelodyFamily = currentVariant == ThemeVariant.MELODY_LIGHT || currentVariant == ThemeVariant.MELODY_DARK
-    val isDarkActive = currentVariant?.isDark ?: sysDark
-    val followSystem = state.themeVariant == null
-
-    fun selectFamily(melody: Boolean) {
-        val target = when {
-            melody && isDarkActive -> ThemeVariant.MELODY_DARK
-            melody && !isDarkActive -> ThemeVariant.MELODY_LIGHT
-            !melody && isDarkActive -> ThemeVariant.SONGPAD_DARK
-            else -> ThemeVariant.SONGPAD_LIGHT
-        }
-        viewModel.setThemeVariant(target.name)
-    }
-
-    fun selectMode(dark: Boolean?) {
-        if (dark == null) {
-            viewModel.setThemeVariant(null)
-        } else {
-            val target = when {
-                isMelodyFamily && dark -> ThemeVariant.MELODY_DARK
-                isMelodyFamily && !dark -> ThemeVariant.MELODY_LIGHT
-                !isMelodyFamily && dark -> ThemeVariant.SONGPAD_DARK
-                else -> ThemeVariant.SONGPAD_LIGHT
-            }
-            viewModel.setThemeVariant(target.name)
-        }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        SongPadTopBar(title = "Settings", onBack = onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SectionHeader("Appearance")
-            SettingsGroupCard {
-                Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemeFamilyCard(
-                            title = "SongPad",
-                            swatches = listOf(Color(0xFF1D1B1A), Color(0xFFE05A47), Color(0xFFE8A838)),
-                            selected = !isMelodyFamily,
-                            onClick = { selectFamily(melody = false) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ThemeFamilyCard(
-                            title = "Melody Studio",
-                            swatches = listOf(Color(0xFF181A1F), Color(0xFF5B7FFF), Color(0xFF3ECFA0)),
-                            selected = isMelodyFamily,
-                            onClick = { selectFamily(melody = true) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ModeOptionPill(
-                            label = "Light",
-                            selected = !followSystem && !isDarkActive,
-                            onClick = { selectMode(false) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ModeOptionPill(
-                            label = "Dark",
-                            selected = !followSystem && isDarkActive,
-                            onClick = { selectMode(true) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ModeOptionPill(
-                            label = "System",
-                            selected = followSystem,
-                            onClick = { selectMode(null) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Text(
-                        text = if (isMelodyFamily) {
-                            "Cool slate and electric indigo — feels like a studio"
-                        } else {
-                            "Warm paper and terracotta — feels like a notebook"
-                        },
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = c.textSecondary,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    )
-                }
-            }
-
-            SectionHeader("Permissions")
-            SettingsGroupCard {
-                SettingRow("Microphone", if (micGranted) "Allowed — used only while recording" else "Not allowed — recording needs it", onClick = openAppSettings)
-                HorizontalDivider(color = c.divider, thickness = 1.dp)
-                SettingRow("Notifications", if (notifGranted) "Allowed — used for song & take reminders only" else "Off — reminders show only inside the app", onClick = openAppSettings)
-            }
-
-            SectionHeader("Storage & data")
-            val lossless = state.qualityMode == QualityMode.LOSSLESS
-            SettingsGroupCard {
-                SettingRow(
-                    title = "Lossless recording",
-                    subtitle = if (lossless) "On · FLAC, about 4 MB per minute" else "Off · Standard quality, about 1 MB per minute",
-                    onClick = { viewModel.setQualityMode(if (lossless) QualityMode.STANDARD else QualityMode.LOSSLESS) },
-                    trailing = { Switch(checked = lossless, onCheckedChange = { viewModel.setQualityMode(if (it) QualityMode.LOSSLESS else QualityMode.STANDARD) }) },
-                )
-                HorizontalDivider(color = c.divider, thickness = 1.dp)
-                SettingRow(
-                    title = "Recordings on this device",
-                    subtitle = "${state.takeDirCount} take${if (state.takeDirCount == 1) "" else "s"} · ${state.storageUsedBytes.mb()}",
-                    onClick = viewModel::refreshStorage,
-                )
-            }
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                text = "Recordings stay on this phone and aren't in cloud backup. Export songs or takes to keep a copy elsewhere, and import them anytime.",
-                modifier = Modifier.padding(horizontal = 22.dp),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
-                color = c.textSecondary,
-            )
-
-            SectionHeader("Reminders")
-            SettingsGroupCard {
-                SettingRow(
-                    title = "Reminder notifications",
-                    subtitle = "Only when you schedule a reminder on a song or take",
-                    onClick = onOpenNudges,
-                    trailing = { Switch(checked = state.nudgesEnabled, onCheckedChange = viewModel::setNudgesEnabled) },
-                )
-            }
-
-            SectionHeader("Backup & Export")
-            SettingsGroupCard {
-                SettingRow(
-                    title = "Import songs, takes or lyrics",
-                    subtitle = "Restore .zip, legacy .songpad / .bin bundles, standalone audio, or .txt lyrics",
-                    onClick = viewModel::openImportSheet,
-                )
-                HorizontalDivider(color = c.divider, thickness = 1.dp)
-                SettingRow(
-                    title = "Export formats",
-                    subtitle = "Direct .txt for lyrics, .mp3 / .wav / .m4a / .flac for takes, and .zip bundles for songs. Per-song export lives in each song's options sheet.",
-                    onClick = null,
-                )
-            }
-
-            SectionHeader("About")
-            SettingsGroupCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    SongPadBrandTile(
-                        size = 54.dp,
-                        elevation = 3.dp,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "SongPad",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = SongPadFonts.heading,
-                                    fontSize = 19.sp,
-                                ),
-                                color = c.text,
-                            )
-                            TagChip(
-                                text = "v${BuildConfig.VERSION_NAME}",
-                                tone = TagTone.Accent,
-                            )
-                        }
-                        Text(
-                            text = "Catch the idea before it's gone.",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                            color = c.textSecondary,
-                        )
-                    }
-                }
-                HorizontalDivider(color = c.divider, thickness = 1.dp)
-                SettingRow("Open source licenses", "Oboe, Media3, LAME, Figtree, Caprasimo and others", onClick = { viewModel.setShowLicenses(true) })
-                HorizontalDivider(color = c.divider, thickness = 1.dp)
-                SettingRow("Privacy", "Audio never leaves the device. No accounts, no analytics, no network.", onClick = null)
-            }
-            Spacer(Modifier.height(Spacing.xxxl))
-        }
-    }
+    SettingsContent(
+        state = state,
+        sysDark = sysDark,
+        micGranted = micGranted,
+        notifGranted = notifGranted,
+        onBack = onBack,
+        onSetThemeVariant = viewModel::setThemeVariant,
+        onOpenAppSettings = openAppSettings,
+        onSetQualityMode = viewModel::setQualityMode,
+        onRefreshStorage = viewModel::refreshStorage,
+        onSetNudgesEnabled = viewModel::setNudgesEnabled,
+        onOpenReminders = onOpenNudges,
+        onOpenImportSheet = viewModel::openImportSheet,
+        onOpenLicenses = { viewModel.setShowLicenses(true) },
+    )
 
     if (showLicenses) {
         SongPadBottomSheet(onDismiss = { viewModel.setShowLicenses(false) }, title = "Open source licenses") {
-            Text(LICENSES, Modifier.padding(Spacing.screen).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Text(
+                LICENSES,
+                Modifier.padding(vertical = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = SongPadTheme.colors.textSecondary,
+            )
         }
     }
 
@@ -322,68 +154,299 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun ThemeFamilyCard(
-    title: String,
-    swatches: List<Color>,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+internal fun SettingsContent(
+    state: SettingsUiState,
+    sysDark: Boolean,
+    micGranted: Boolean,
+    notifGranted: Boolean,
+    onBack: () -> Unit,
+    onSetThemeVariant: (String?) -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onSetQualityMode: (QualityMode) -> Unit,
+    onRefreshStorage: () -> Unit,
+    onSetNudgesEnabled: (Boolean) -> Unit,
+    onOpenReminders: () -> Unit,
+    onOpenImportSheet: () -> Unit,
+    onOpenLicenses: () -> Unit,
 ) {
     val c = SongPadTheme.colors
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = c.bg,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.divider),
-        modifier = modifier,
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                swatches.forEach { swatch ->
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(swatch)
-                            .border(1.dp, Color.Black.copy(alpha = 0.1f), CircleShape),
-                    )
-                }
+    val currentVariant = ThemeVariant.fromName(state.themeVariant)
+    val isMelodyFamily = currentVariant == ThemeVariant.MELODY_LIGHT || currentVariant == ThemeVariant.MELODY_DARK
+    val isDarkActive = currentVariant?.isDark ?: sysDark
+    val followSystem = state.themeVariant == null
+
+    val modeLabel = when {
+        followSystem -> "System"
+        isDarkActive -> "Dark"
+        else -> "Light"
+    }
+
+    val familyLabel = if (isMelodyFamily) "Melody Studio" else "SongPad"
+
+    fun cycleFamily() {
+        val nextMelody = !isMelodyFamily
+        val target = when {
+            nextMelody && isDarkActive -> ThemeVariant.MELODY_DARK
+            nextMelody && !isDarkActive -> ThemeVariant.MELODY_LIGHT
+            !nextMelody && isDarkActive -> ThemeVariant.SONGPAD_DARK
+            else -> ThemeVariant.SONGPAD_LIGHT
+        }
+        onSetThemeVariant(target.name)
+    }
+
+    fun cycleMode() {
+        val target: String? = when {
+            followSystem -> (if (isMelodyFamily) ThemeVariant.MELODY_LIGHT else ThemeVariant.SONGPAD_LIGHT).name
+            !isDarkActive -> (if (isMelodyFamily) ThemeVariant.MELODY_DARK else ThemeVariant.SONGPAD_DARK).name
+            else -> null
+        }
+        onSetThemeVariant(target)
+    }
+
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = c.onAccent,
+        checkedTrackColor = c.accent,
+        uncheckedThumbColor = c.surface,
+        uncheckedTrackColor = c.divider.copy(alpha = 0.8f),
+        uncheckedBorderColor = Color.Transparent,
+    )
+
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        SongPadTopBar(
+            title = "Settings",
+            onBack = onBack,
+            centeredTitle = true,
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            SettingsSectionLabel("Appearance")
+            SettingsGroupCard {
+                SettingRow(
+                    title = "Style",
+                    leadingIcon = Icons.Outlined.Palette,
+                    onClick = { cycleFamily() },
+                    trailingValue = familyLabel,
+                    trailing = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val swatches = if (isMelodyFamily) {
+                                listOf(Color(0xFF5B7FFF), Color(0xFF3ECFA0))
+                            } else {
+                                listOf(Color(0xFFE05A47), Color(0xFFE8A838))
+                            }
+                            swatches.forEach { swatch ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch),
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Outlined.UnfoldMore,
+                                contentDescription = null,
+                                tint = c.textTertiary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    },
+                )
+                SettingRow(
+                    title = "Theme",
+                    leadingIcon = Icons.Outlined.Info,
+                    showTopDivider = true,
+                    onClick = { cycleMode() },
+                    trailingValue = modeLabel,
+                    trailing = {
+                        Icon(
+                            imageVector = Icons.Outlined.UnfoldMore,
+                            contentDescription = null,
+                            tint = c.textTertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                )
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontFamily = SongPadFonts.heading,
-                    fontSize = 14.sp,
-                ),
-                color = c.text,
+            SettingsHelperCaption(
+                if (isMelodyFamily) {
+                    "Cool slate and electric indigo across light and dark modes."
+                } else {
+                    "Warm paper and terracotta across light and dark modes."
+                },
             )
+
+            SettingsSectionLabel("Permissions & alerts")
+            SettingsGroupCard {
+                SettingRow(
+                    title = "Microphone",
+                    leadingIcon = Icons.Outlined.Mic,
+                    onClick = onOpenAppSettings,
+                    trailingValue = if (micGranted) "Allowed" else "Off",
+                    showChevron = true,
+                )
+                SettingRow(
+                    title = "Notifications",
+                    leadingIcon = Icons.Outlined.Notifications,
+                    showTopDivider = true,
+                    onClick = onOpenAppSettings,
+                    trailingValue = if (notifGranted) "Allowed" else "Off",
+                    showChevron = true,
+                )
+                SettingRow(
+                    title = "Reminders",
+                    leadingIcon = Icons.Outlined.NotificationsActive,
+                    showTopDivider = true,
+                    onClick = onOpenReminders,
+                    trailing = {
+                        Switch(
+                            checked = state.nudgesEnabled,
+                            onCheckedChange = onSetNudgesEnabled,
+                            colors = switchColors,
+                        )
+                    },
+                )
+            }
+            SettingsHelperCaption("Notifications only fire for reminders you set on a song or take.")
+
+            SettingsSectionLabel("Audio & storage")
+            val lossless = state.qualityMode == QualityMode.LOSSLESS
+            SettingsGroupCard {
+                SettingRow(
+                    title = "Lossless recording",
+                    leadingIcon = Icons.Outlined.GraphicEq,
+                    onClick = { onSetQualityMode(if (lossless) QualityMode.STANDARD else QualityMode.LOSSLESS) },
+                    trailingValue = if (lossless) "FLAC" else "Standard",
+                    trailing = {
+                        Switch(
+                            checked = lossless,
+                            onCheckedChange = { onSetQualityMode(if (it) QualityMode.LOSSLESS else QualityMode.STANDARD) },
+                            colors = switchColors,
+                        )
+                    },
+                )
+                SettingRow(
+                    title = "On this device",
+                    leadingIcon = Icons.Outlined.Storage,
+                    showTopDivider = true,
+                    onClick = onRefreshStorage,
+                    trailingValue = state.storageUsedBytes.mb(),
+                )
+            }
+            SettingsHelperCaption(
+                "${state.takeDirCount} take${if (state.takeDirCount == 1) "" else "s"} stored offline on this device. Export anytime to keep a copy elsewhere.",
+            )
+
+            SettingsSectionLabel("Backup & export")
+            SettingsGroupCard {
+                SettingRow(
+                    title = "Import songs, takes or lyrics",
+                    leadingIcon = Icons.Outlined.FileOpen,
+                    onClick = onOpenImportSheet,
+                    showChevron = true,
+                )
+                SettingRow(
+                    title = "Export formats",
+                    leadingIcon = Icons.Outlined.Folder,
+                    showTopDivider = true,
+                    onClick = null,
+                    trailingValue = ".zip · .txt · audio",
+                )
+            }
+            SettingsHelperCaption("Per-song and per-take export stays inside each song's options sheet.")
+
+            SettingsSectionLabel("About")
+            SettingsGroupCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    SongPadBrandTile(
+                        size = 46.dp,
+                        elevation = 2.dp,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "SongPad",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = SongPadFonts.heading,
+                                    fontSize = 18.sp,
+                                ),
+                                color = c.text,
+                            )
+                            TagChip(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                tone = TagTone.Neutral,
+                            )
+                        }
+                        Text(
+                            text = "Catch the idea before it's gone.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                            color = c.textSecondary,
+                        )
+                    }
+                }
+                SettingRow(
+                    title = "Open source licenses",
+                    leadingIcon = Icons.Outlined.Description,
+                    showTopDivider = true,
+                    onClick = onOpenLicenses,
+                    showChevron = true,
+                )
+                SettingRow(
+                    title = "Privacy",
+                    leadingIcon = Icons.Outlined.Lock,
+                    showTopDivider = true,
+                    onClick = null,
+                    trailingValue = "Offline only",
+                )
+            }
+            SettingsHelperCaption("Audio never leaves your device. No accounts, no analytics, no network.")
+
+            Spacer(Modifier.height(Spacing.xxxl))
         }
     }
 }
 
 @Composable
-private fun ModeOptionPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val c = SongPadTheme.colors
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(Radii.pill),
-        color = if (selected) c.neutral900 else c.bg,
-        contentColor = if (selected) c.bg else c.textSecondary,
-        border = BorderStroke(1.dp, if (selected) c.neutral900 else c.divider),
-        modifier = modifier,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        )
-    }
+private fun SettingsSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+        ),
+        color = SongPadTheme.colors.textSecondary,
+        modifier = Modifier.padding(start = 36.dp, end = 20.dp, top = 22.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun SettingsHelperCaption(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall.copy(
+            fontSize = 12.sp,
+            lineHeight = 16.5.sp,
+        ),
+        color = SongPadTheme.colors.textTertiary,
+        modifier = Modifier.padding(start = 36.dp, end = 28.dp, top = 6.dp),
+    )
 }
 
 private fun Long.mb(): String = if (this < 1024 * 1024) "${this / 1024} KB" else "%.1f MB".format(this / (1024.0 * 1024.0))
@@ -397,3 +460,91 @@ LAME MP3 encoder — LGPL 2.1 — linked dynamically as libsongpad_lame.so; sour
 Figtree — SIL Open Font License 1.1 — Erik Kennedy
 Caprasimo — SIL Open Font License 1.1 — Jeremy Tribby
 """
+
+private val PreviewSettingsState = SettingsUiState(
+    qualityMode = QualityMode.STANDARD,
+    themeVariant = ThemeVariant.SONGPAD_LIGHT.name,
+    nudgesEnabled = true,
+    storageUsedBytes = 652L * 1024L,
+    takeDirCount = 4,
+)
+
+@Preview(name = "Settings — SongPad Light", showBackground = true, heightDp = 860)
+@Composable
+private fun SettingsSongPadLightPreview() = SongPadTheme(variant = ThemeVariant.SONGPAD_LIGHT) {
+    SettingsContent(
+        state = PreviewSettingsState,
+        sysDark = false,
+        micGranted = true,
+        notifGranted = false,
+        onBack = {},
+        onSetThemeVariant = {},
+        onOpenAppSettings = {},
+        onSetQualityMode = {},
+        onRefreshStorage = {},
+        onSetNudgesEnabled = {},
+        onOpenReminders = {},
+        onOpenImportSheet = {},
+        onOpenLicenses = {},
+    )
+}
+
+@Preview(name = "Settings — SongPad Dark", showBackground = true, heightDp = 860)
+@Composable
+private fun SettingsSongPadDarkPreview() = SongPadTheme(variant = ThemeVariant.SONGPAD_DARK, darkTheme = true) {
+    SettingsContent(
+        state = PreviewSettingsState.copy(themeVariant = ThemeVariant.SONGPAD_DARK.name),
+        sysDark = true,
+        micGranted = true,
+        notifGranted = true,
+        onBack = {},
+        onSetThemeVariant = {},
+        onOpenAppSettings = {},
+        onSetQualityMode = {},
+        onRefreshStorage = {},
+        onSetNudgesEnabled = {},
+        onOpenReminders = {},
+        onOpenImportSheet = {},
+        onOpenLicenses = {},
+    )
+}
+
+@Preview(name = "Settings — Melody Light", showBackground = true, heightDp = 860)
+@Composable
+private fun SettingsMelodyLightPreview() = SongPadTheme(variant = ThemeVariant.MELODY_LIGHT) {
+    SettingsContent(
+        state = PreviewSettingsState.copy(themeVariant = ThemeVariant.MELODY_LIGHT.name),
+        sysDark = false,
+        micGranted = true,
+        notifGranted = false,
+        onBack = {},
+        onSetThemeVariant = {},
+        onOpenAppSettings = {},
+        onSetQualityMode = {},
+        onRefreshStorage = {},
+        onSetNudgesEnabled = {},
+        onOpenReminders = {},
+        onOpenImportSheet = {},
+        onOpenLicenses = {},
+    )
+}
+
+@Preview(name = "Settings — Melody Dark", showBackground = true, heightDp = 860)
+@Composable
+private fun SettingsMelodyDarkPreview() = SongPadTheme(variant = ThemeVariant.MELODY_DARK, darkTheme = true) {
+    SettingsContent(
+        state = PreviewSettingsState.copy(themeVariant = ThemeVariant.MELODY_DARK.name),
+        sysDark = true,
+        micGranted = true,
+        notifGranted = true,
+        onBack = {},
+        onSetThemeVariant = {},
+        onOpenAppSettings = {},
+        onSetQualityMode = {},
+        onRefreshStorage = {},
+        onSetNudgesEnabled = {},
+        onOpenReminders = {},
+        onOpenImportSheet = {},
+        onOpenLicenses = {},
+    )
+}

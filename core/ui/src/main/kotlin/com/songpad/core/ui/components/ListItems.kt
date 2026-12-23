@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
@@ -158,10 +159,10 @@ fun UnfiledTakesContainer(
 ) {
     val c = SongPadTheme.colors
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         color = c.accent100,
         contentColor = c.text,
-        border = BorderStroke(1.dp, c.accent.copy(alpha = 0.35f)),
+        shadowElevation = if (c.isDark) 0.dp else 1.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -281,11 +282,7 @@ fun UnfiledTakeRow(
                 )
             }
             if (!selectionMode) {
-                PrimaryButton(
-                    text = "Add to a song",
-                    onClick = onAssignToSong,
-                    compact = true,
-                )
+                TonalAddToSongPill(onClick = onAssignToSong)
                 if (onMoreClick != null) {
                     Surface(
                         onClick = onMoreClick,
@@ -390,11 +387,7 @@ fun UnfiledLyricsRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        PrimaryButton(
-            text = "Add to a song",
-            onClick = onAssignToSong,
-            compact = true,
-        )
+        TonalAddToSongPill(onClick = onAssignToSong)
         if (onMoreClick != null) {
             Surface(
                 onClick = onMoreClick,
@@ -557,7 +550,33 @@ private fun Icon(icon: ImageVector, contentDescription: String?, modifier: Modif
     androidx.compose.material3.Icon(imageVector = icon, contentDescription = contentDescription, modifier = modifier)
 }
 
-/** Grouped card container for Settings sections matching Capture.html (.card with uppercase accent kicker). */
+/** Calm tonal pill action used inside Unfiled cards so the accent remains reserved for primary CTAs. */
+@Composable
+private fun TonalAddToSongPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = SongPadTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radii.pill),
+        color = if (c.isDark) c.surface.copy(alpha = 0.72f) else c.surface.copy(alpha = 0.88f),
+        contentColor = c.text,
+        modifier = modifier.defaultMinSize(minHeight = 32.dp),
+    ) {
+        Text(
+            text = "Add to a song",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+}
+
+/** Grouped card container for Settings sections: borderless elevated surface with generous 20dp horizontal inset. */
 @Composable
 fun SettingsGroupCard(
     modifier: Modifier = Modifier,
@@ -566,26 +585,24 @@ fun SettingsGroupCard(
 ) {
     val c = SongPadTheme.colors
     Surface(
-        shape = RoundedCornerShape(Radii.lg),
+        shape = RoundedCornerShape(22.dp),
         color = c.surface,
         contentColor = c.text,
-        border = BorderStroke(1.dp, c.divider),
-        modifier = modifier.fillMaxWidth().padding(horizontal = Spacing.screen),
+        shadowElevation = if (c.isDark) 0.dp else 1.5.dp,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             if (!kicker.isNullOrBlank()) {
                 Text(
-                    kicker.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.5.sp,
-                        letterSpacing = 1.1.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    kicker,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
                     ),
-                    color = c.accent,
-                    modifier = Modifier.padding(bottom = 4.dp),
+                    color = c.textSecondary,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 )
             }
             content()
@@ -593,21 +610,27 @@ fun SettingsGroupCard(
     }
 }
 
-/** A row that opens a sub-surface (Settings entries, tabs' detail rows). */
+/** A row inside a Settings card or detail sheet: crisp outline icon, single-line title, inline value, chevron, or custom trailing. */
 @Composable
 fun SettingRow(
     title: String,
-    subtitle: String?,
+    subtitle: String? = null,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     showTopDivider: Boolean = false,
     leadingIcon: ImageVector? = null,
+    trailingValue: String? = null,
+    showChevron: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = SongPadTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
         if (showTopDivider) {
-            HorizontalDivider(color = c.divider, thickness = 1.dp)
+            HorizontalDivider(
+                color = c.divider.copy(alpha = 0.55f),
+                thickness = 0.5.dp,
+                modifier = Modifier.padding(start = if (leadingIcon != null) 34.dp else 0.dp),
+            )
         }
         Surface(
             onClick = onClick ?: {},
@@ -619,30 +642,55 @@ fun SettingRow(
         ) {
             Row(
                 Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .padding(vertical = 8.dp),
+                    .defaultMinSize(minHeight = 50.dp)
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (leadingIcon != null) {
                     androidx.compose.material3.Icon(
                         leadingIcon,
                         contentDescription = null,
-                        tint = c.accent,
-                        modifier = Modifier.size(18.dp),
+                        tint = c.textSecondary,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp))
-                    if (subtitle != null) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = c.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!subtitle.isNullOrBlank()) {
                         Text(
                             subtitle,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                            color = c.text.copy(alpha = 0.60f),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = c.textSecondary,
                         )
                     }
                 }
+                if (trailingValue != null) {
+                    Text(
+                        trailingValue,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp),
+                        color = c.textSecondary,
+                        maxLines = 1,
+                    )
+                }
                 trailing?.invoke()
+                if (showChevron) {
+                    androidx.compose.material3.Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = c.textTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

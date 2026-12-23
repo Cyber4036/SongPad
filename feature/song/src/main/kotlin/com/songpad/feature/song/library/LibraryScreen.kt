@@ -134,6 +134,7 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit,
     onOpenReminders: () -> Unit = {},
     hasUnreadReminders: Boolean = false,
+    importRequestCount: Int = 0,
     onRecord: () -> Unit,
     onLaunchPiano: () -> Unit = {},
     onLaunchLyrics: () -> Unit = {},
@@ -156,6 +157,10 @@ fun LibraryScreen(
     BackHandler(enabled = isSearchActive) {
         searchExpanded = false
         viewModel.setSearchQuery("")
+    }
+
+    LaunchedEffect(importRequestCount) {
+        if (importRequestCount > 0) viewModel.openImportSheet()
     }
 
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -1286,7 +1291,7 @@ private fun SongList(
     val allUnfiledSelected = unassigned.isNotEmpty() && unassigned.all { it.id in selectedTakeIds }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = 4.dp),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 4.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
     ) {
         if ((unassigned.isNotEmpty() || unassignedLyrics.isNotEmpty()) && filter == LibraryFilter.ALL) {

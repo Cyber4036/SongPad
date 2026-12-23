@@ -122,13 +122,12 @@ fun SheetOptionRow(
         accent -> c.accent800
         else -> c.text
     }
-    val bd = if (destructive || accent) c.accent.copy(alpha = 0.35f) else c.divider
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = bg,
         contentColor = fg,
-        border = BorderStroke(1.dp, bd),
+        shadowElevation = if (c.isDark) 0.dp else 1.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(

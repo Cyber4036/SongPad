@@ -1,12 +1,11 @@
 package com.songpad.app.navigation
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -16,33 +15,54 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.ImportExport
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.songpad.core.ui.icons.SongPadIcons
 import com.songpad.core.ui.theme.Dimens
 import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadTheme
-import com.songpad.core.ui.theme.Spacing
+import com.songpad.core.ui.theme.ThemeVariant
+
+private val DockCircleSize = 52.dp
+private val RecordPillHeight = 52.dp
 
 /**
- * Asymmetrical floating capture dock:
- * `[  Lyrics  |  Piano  ]    (  Mic / Record  )`
+ * Floating home dock:
+ * `( Lyrics )  ( Piano )  ( ⇅ )      [ (Mic) Record ]`
  *
- * Left floating pill holds Lyrics and Piano quick-capture triggers.
- * Right detached FAB is the primary accent-colored Voice Record button positioned for thumb reach.
+ * Individual borderless circular icon buttons with soft drop shadows sit beside the distinct
+ * primary-accent "Record" pill on the right. A bottom-to-top background gradient fade sits behind
+ * the dock so scrolled content glides smoothly underneath.
  */
 @Composable
 fun SongPadBottomBar(
@@ -50,114 +70,262 @@ fun SongPadBottomBar(
     onPiano: () -> Unit,
     onRecord: () -> Unit,
     modifier: Modifier = Modifier,
+    onImportFile: () -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onShareTakes: () -> Unit = {},
 ) {
     val c = SongPadTheme.colors
-    Row(
+    var showTransferMenu by remember { mutableStateOf(false) }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = Spacing.screen, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.45f to c.bg.copy(alpha = 0.82f),
+                    1.0f to c.bg,
+                ),
+            ),
     ) {
-        Surface(
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .height(Dimens.glassPillHeight),
-            shape = RoundedCornerShape(Radii.pill),
-            color = c.surface,
-            contentColor = c.text,
-            border = BorderStroke(1.dp, c.divider),
-            shadowElevation = 6.dp,
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DockAction(
-                    label = "Lyrics",
+                DockCircleButton(
                     icon = SongPadIcons.Lyrics,
                     contentDescription = "Record with Lyrics",
                     onClick = onLyrics,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .testTag("dock_lyrics_button"),
+                    modifier = Modifier.testTag("dock_lyrics_button"),
                 )
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(24.dp)
-                        .background(c.divider),
-                )
-                DockAction(
-                    label = "Piano",
+                DockCircleButton(
                     icon = SongPadIcons.Piano,
                     contentDescription = "Record with Piano",
                     onClick = onPiano,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .testTag("dock_piano_button"),
+                    modifier = Modifier.testTag("dock_piano_button"),
                 )
+                Box {
+                    DockCircleButton(
+                        icon = Icons.Outlined.ImportExport,
+                        contentDescription = "Import or export",
+                        active = showTransferMenu,
+                        onClick = { showTransferMenu = !showTransferMenu },
+                        modifier = Modifier.testTag("dock_transfer_button"),
+                    )
+                    if (showTransferMenu) {
+                        val density = LocalDensity.current
+                        val yOffsetPx = with(density) { (-12).dp.roundToPx() }
+                        Popup(
+                            alignment = Alignment.TopCenter,
+                            offset = IntOffset(0, yOffsetPx),
+                            onDismissRequest = { showTransferMenu = false },
+                            properties = PopupProperties(focusable = true),
+                        ) {
+                            TransferPopoverMenu(
+                                onImportFile = {
+                                    showTransferMenu = false
+                                    onImportFile()
+                                },
+                                onExportBackup = {
+                                    showTransferMenu = false
+                                    onExportBackup()
+                                },
+                                onShareTakes = {
+                                    showTransferMenu = false
+                                    onShareTakes()
+                                },
+                            )
+                        }
+                    }
+                }
             }
-        }
 
-        Surface(
-            onClick = onRecord,
-            shape = CircleShape,
-            color = c.accent,
-            contentColor = c.onAccent,
-            shadowElevation = 8.dp,
-            modifier = Modifier
-                .size(Dimens.recordFabDetail)
-                .sizeIn(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
-                .testTag("dock_record_button")
-                .semantics { contentDescription = "Record voice" },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = SongPadIcons.Mic,
-                    contentDescription = null,
-                    modifier = Modifier.size(26.dp),
-                )
+            // Primary accent-colored floating Record pill
+            Surface(
+                onClick = onRecord,
+                shape = RoundedCornerShape(Radii.pill),
+                color = c.accent,
+                contentColor = c.onAccent,
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .height(RecordPillHeight)
+                    .sizeIn(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+                    .testTag("dock_record_button")
+                    .semantics { contentDescription = "Record voice" },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = SongPadIcons.Mic,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "Record",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DockAction(
-    label: String,
+private fun DockCircleButton(
     icon: ImageVector,
     contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+) {
+    val c = SongPadTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (active) c.accent100 else c.surface,
+        contentColor = if (active) c.accent800 else c.text,
+        shadowElevation = if (c.isDark) 2.dp else 6.dp,
+        modifier = modifier
+            .size(DockCircleSize)
+            .sizeIn(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(21.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransferPopoverMenu(
+    onImportFile: () -> Unit,
+    onExportBackup: () -> Unit,
+    onShareTakes: () -> Unit,
+) {
+    val c = SongPadTheme.colors
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = c.surface,
+        contentColor = c.text,
+        shadowElevation = if (c.isDark) 6.dp else 10.dp,
+        modifier = Modifier
+            .width(196.dp)
+            .testTag("dock_transfer_menu"),
+    ) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            PopoverMenuItem(
+                icon = Icons.Outlined.FileOpen,
+                label = "Import file",
+                onClick = onImportFile,
+                modifier = Modifier.testTag("transfer_import_file"),
+            )
+            HorizontalDivider(
+                color = c.divider.copy(alpha = 0.5f),
+                thickness = 0.5.dp,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            PopoverMenuItem(
+                icon = Icons.Outlined.Archive,
+                label = "Export backup",
+                onClick = onExportBackup,
+                modifier = Modifier.testTag("transfer_export_backup"),
+            )
+            HorizontalDivider(
+                color = c.divider.copy(alpha = 0.5f),
+                thickness = 0.5.dp,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            PopoverMenuItem(
+                icon = Icons.Outlined.Share,
+                label = "Share takes",
+                onClick = onShareTakes,
+                modifier = Modifier.testTag("transfer_share_takes"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PopoverMenuItem(
+    icon: ImageVector,
+    label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = SongPadTheme.colors
     Row(
         modifier = modifier
-            .sizeIn(minHeight = Dimens.minTouchTarget)
+            .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp)
-            .semantics { this.contentDescription = contentDescription },
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = c.text,
+            tint = c.textSecondary,
             modifier = Modifier.size(19.dp),
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
+            style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
             ),
             color = c.text,
             maxLines = 1,
         )
+    }
+}
+
+@Preview(name = "Dock — SongPad Light", showBackground = true)
+@Composable
+private fun SongPadBottomBarLightPreview() = SongPadTheme(variant = ThemeVariant.SONGPAD_LIGHT) {
+    Box(Modifier.fillMaxWidth().height(120.dp).background(SongPadTheme.colors.bg), contentAlignment = Alignment.BottomCenter) {
+        SongPadBottomBar(onLyrics = {}, onPiano = {}, onRecord = {})
+    }
+}
+
+@Preview(name = "Dock — SongPad Dark", showBackground = true)
+@Composable
+private fun SongPadBottomBarDarkPreview() = SongPadTheme(variant = ThemeVariant.SONGPAD_DARK, darkTheme = true) {
+    Box(Modifier.fillMaxWidth().height(120.dp).background(SongPadTheme.colors.bg), contentAlignment = Alignment.BottomCenter) {
+        SongPadBottomBar(onLyrics = {}, onPiano = {}, onRecord = {})
+    }
+}
+
+@Preview(name = "Dock — Melody Light", showBackground = true)
+@Composable
+private fun SongPadBottomBarMelodyLightPreview() = SongPadTheme(variant = ThemeVariant.MELODY_LIGHT) {
+    Box(Modifier.fillMaxWidth().height(120.dp).background(SongPadTheme.colors.bg), contentAlignment = Alignment.BottomCenter) {
+        SongPadBottomBar(onLyrics = {}, onPiano = {}, onRecord = {})
+    }
+}
+
+@Preview(name = "Dock — Melody Dark", showBackground = true)
+@Composable
+private fun SongPadBottomBarMelodyDarkPreview() = SongPadTheme(variant = ThemeVariant.MELODY_DARK, darkTheme = true) {
+    Box(Modifier.fillMaxWidth().height(120.dp).background(SongPadTheme.colors.bg), contentAlignment = Alignment.BottomCenter) {
+        SongPadBottomBar(onLyrics = {}, onPiano = {}, onRecord = {})
     }
 }

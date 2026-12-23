@@ -75,9 +75,60 @@ fun SongPadTopBar(
     modifier: Modifier = Modifier,
     backContentDescription: String = "Back",
     useCloseIcon: Boolean = false,
+    centeredTitle: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = SongPadTheme.colors
+    if (centeredTitle) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
+            if (onBack != null) {
+                Surface(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    color = c.surface,
+                    contentColor = c.text,
+                    shadowElevation = if (c.isDark) 0.dp else 3.dp,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(40.dp)
+                        .semantics { contentDescription = backContentDescription },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (useCloseIcon) Icons.Default.Close else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = null,
+                            tint = c.text,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+            if (title != null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = SongPadFonts.heading,
+                        fontSize = 20.sp,
+                    ),
+                    color = c.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+        return
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -196,7 +247,7 @@ fun HeaderActionCluster(
         animationSpec = tween(160),
         label = "header-search-tint",
     )
-    val searchBorder = if (searchActive) c.accent.copy(alpha = 0.45f) else c.divider
+    val floatElevation = if (c.isDark) 0.dp else 3.dp
 
     val searchShape = RoundedCornerShape(
         topStart = Radii.pill,
@@ -226,7 +277,7 @@ fun HeaderActionCluster(
                 shape = searchShape,
                 color = searchBg,
                 contentColor = searchTint,
-                border = BorderStroke(1.dp, searchBorder),
+                shadowElevation = floatElevation,
                 modifier = Modifier
                     .height(HeaderActionSize)
                     .width(SplitPillHalfWidth)
@@ -247,7 +298,7 @@ fun HeaderActionCluster(
                 shape = bellShape,
                 color = c.surface,
                 contentColor = c.text,
-                border = BorderStroke(1.dp, c.divider),
+                shadowElevation = floatElevation,
                 modifier = Modifier
                     .height(HeaderActionSize)
                     .width(SplitPillHalfWidth)
@@ -288,7 +339,7 @@ fun HeaderActionCluster(
             shape = CircleShape,
             color = c.surface,
             contentColor = c.text,
-            border = BorderStroke(1.dp, c.divider),
+            shadowElevation = floatElevation,
             modifier = Modifier
                 .size(HeaderActionSize)
                 .testTag("header_settings_button")
@@ -378,7 +429,7 @@ fun PillSearchBar(
         shape = RoundedCornerShape(Radii.pill),
         color = c.surface,
         contentColor = c.text,
-        border = BorderStroke(1.dp, c.divider),
+        shadowElevation = if (c.isDark) 0.dp else 2.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
