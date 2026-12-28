@@ -58,11 +58,11 @@ private val RecordPillHeight = 52.dp
 
 /**
  * Floating home dock:
- * `( Lyrics )  ( Piano )  ( ⇅ )      [ (Mic) Record ]`
+ * `( Lyrics )   ( Piano )   ( ⇅ )   [ (Mic) Record ]`
  *
- * Individual borderless circular icon buttons with soft drop shadows sit beside the distinct
- * primary-accent "Record" pill on the right. A bottom-to-top background gradient fade sits behind
- * the dock so scrolled content glides smoothly underneath.
+ * Individual borderless circular icon buttons with soft drop shadows are spaced evenly beside
+ * the distinct primary-accent "Record" pill on the right. A soft bottom-to-top background
+ * gradient fade sits behind the dock so scrolled content glides visibly underneath.
  */
 @Composable
 fun SongPadBottomBar(
@@ -83,8 +83,9 @@ fun SongPadBottomBar(
             .background(
                 Brush.verticalGradient(
                     0.0f to Color.Transparent,
-                    0.45f to c.bg.copy(alpha = 0.82f),
-                    1.0f to c.bg,
+                    0.55f to c.bg.copy(alpha = 0.28f),
+                    0.80f to c.bg.copy(alpha = 0.65f),
+                    1.0f to c.bg.copy(alpha = 0.92f),
                 ),
             ),
     ) {
@@ -96,54 +97,49 @@ fun SongPadBottomBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            DockCircleButton(
+                icon = SongPadIcons.Lyrics,
+                contentDescription = "Record with Lyrics",
+                onClick = onLyrics,
+                modifier = Modifier.testTag("dock_lyrics_button"),
+            )
+            DockCircleButton(
+                icon = SongPadIcons.Piano,
+                contentDescription = "Record with Piano",
+                onClick = onPiano,
+                modifier = Modifier.testTag("dock_piano_button"),
+            )
+            Box {
                 DockCircleButton(
-                    icon = SongPadIcons.Lyrics,
-                    contentDescription = "Record with Lyrics",
-                    onClick = onLyrics,
-                    modifier = Modifier.testTag("dock_lyrics_button"),
+                    icon = Icons.Outlined.ImportExport,
+                    contentDescription = "Import or export",
+                    active = showTransferMenu,
+                    onClick = { showTransferMenu = !showTransferMenu },
+                    modifier = Modifier.testTag("dock_transfer_button"),
                 )
-                DockCircleButton(
-                    icon = SongPadIcons.Piano,
-                    contentDescription = "Record with Piano",
-                    onClick = onPiano,
-                    modifier = Modifier.testTag("dock_piano_button"),
-                )
-                Box {
-                    DockCircleButton(
-                        icon = Icons.Outlined.ImportExport,
-                        contentDescription = "Import or export",
-                        active = showTransferMenu,
-                        onClick = { showTransferMenu = !showTransferMenu },
-                        modifier = Modifier.testTag("dock_transfer_button"),
-                    )
-                    if (showTransferMenu) {
-                        val density = LocalDensity.current
-                        val yOffsetPx = with(density) { (-12).dp.roundToPx() }
-                        Popup(
-                            alignment = Alignment.TopCenter,
-                            offset = IntOffset(0, yOffsetPx),
-                            onDismissRequest = { showTransferMenu = false },
-                            properties = PopupProperties(focusable = true),
-                        ) {
-                            TransferPopoverMenu(
-                                onImportFile = {
-                                    showTransferMenu = false
-                                    onImportFile()
-                                },
-                                onExportBackup = {
-                                    showTransferMenu = false
-                                    onExportBackup()
-                                },
-                                onShareTakes = {
-                                    showTransferMenu = false
-                                    onShareTakes()
-                                },
-                            )
-                        }
+                if (showTransferMenu) {
+                    val density = LocalDensity.current
+                    val yOffsetPx = with(density) { (-12).dp.roundToPx() }
+                    Popup(
+                        alignment = Alignment.TopCenter,
+                        offset = IntOffset(0, yOffsetPx),
+                        onDismissRequest = { showTransferMenu = false },
+                        properties = PopupProperties(focusable = true),
+                    ) {
+                        TransferPopoverMenu(
+                            onImportFile = {
+                                showTransferMenu = false
+                                onImportFile()
+                            },
+                            onExportBackup = {
+                                showTransferMenu = false
+                                onExportBackup()
+                            },
+                            onShareTakes = {
+                                showTransferMenu = false
+                                onShareTakes()
+                            },
+                        )
                     }
                 }
             }
