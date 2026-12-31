@@ -47,6 +47,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +58,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -63,6 +66,25 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +99,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,6 +150,7 @@ import com.songpad.core.ui.components.ImportBottomSheet
 import com.songpad.core.ui.components.RecordButton
 import com.songpad.core.ui.components.RibbonPlayer
 import com.songpad.core.ui.components.SecondaryButton
+import com.songpad.core.ui.components.SheetOptionGroup
 import com.songpad.core.ui.components.SheetOptionRow
 import com.songpad.core.ui.components.SongPadBottomSheet
 import com.songpad.core.ui.components.SongPadTopBar
@@ -147,6 +171,7 @@ import com.songpad.feature.song.library.resolveDisplayName
 import com.songpad.feature.song.library.shortBadge
 import com.songpad.feature.song.library.statusBadge
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Phase 0 §15 Song Home with Lyrics / Takes / Notes tabs, redesigned to match Capture.html. */
@@ -214,16 +239,34 @@ fun SongDetailScreen(
         is SongDetailState.Loaded -> {
             val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             val compactHeaderForKeyboard = isImeVisible && (s.tab == SongDetailTab.LYRICS || s.tab == SongDetailTab.NOTES)
+            val pagerState = rememberPagerState(
+                initialPage = s.tab.ordinal,
+                pageCount = { SongDetailTab.entries.size },
+            )
+            val coroutineScope = rememberCoroutineScope()
+
+            LaunchedEffect(s.tab) {
+                if (pagerState.currentPage != s.tab.ordinal && !pagerState.isScrollInProgress) {
+                    pagerState.animateScrollToPage(s.tab.ordinal)
+                }
+            }
+            LaunchedEffect(pagerState.settledPage) {
+                val settledTab = SongDetailTab.entries[pagerState.settledPage]
+                if (settledTab != s.tab) {
+                    viewModel.selectTab(settledTab)
+                }
+            }
+
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
                     if (!compactHeaderForKeyboard) {
-                        // Header action row matching Capture.html: [< Back] ... [Finish/Reopen] [Archive/Unarchive] [Import] [Export]
+                        // Clean top header: [< Back] [Song Name] ... [⋮ Options]
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             IconAction(
                                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -231,121 +274,47 @@ fun SongDetailScreen(
                                 onClick = { guardedBack() },
                                 outlined = true,
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                val isFinished = s.song.status == SongStatus.FINISHED
-                                val isArchived = s.song.status == SongStatus.ARCHIVED
-                                StatusHeaderPill(
-                                    label = if (isFinished) "Reopen" else "Finish",
-                                    active = isFinished,
-                                    activeBg = c.accent,
-                                    activeFg = c.onAccent,
-                                    onClick = viewModel::toggleFinished,
-                                )
-                                StatusHeaderPill(
-                                    label = if (isArchived) "Unarchive" else "Archive",
-                                    active = isArchived,
-                                    activeBg = c.neutral800,
-                                    activeFg = c.bg,
-                                    onClick = viewModel::toggleArchived,
-                                )
-                                IconAction(
-                                    icon = SongPadIcons.Upload,
-                                    contentDescription = "Import into song",
-                                    onClick = { viewModel.openImportDialog() },
-                                    outlined = true,
-                                )
-                                IconAction(
-                                    icon = Icons.Filled.Share,
-                                    contentDescription = "Export",
-                                    onClick = { onExport(s.song.id) },
-                                    outlined = true,
-                                )
-                                IconAction(
-                                    icon = Icons.Filled.MoreVert,
-                                    contentDescription = "Song options",
-                                    onClick = { viewModel.showDialog(SongDetailDialog.SongOptions) },
-                                    outlined = true,
-                                )
-                            }
-                        }
-
-                        // Song title + inline pencil edit button + favorite star
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = Spacing.screen, end = Spacing.screen, top = 4.dp, bottom = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
                             Text(
                                 text = s.song.name,
-                                style = MaterialTheme.typography.headlineLarge.copy(
+                                style = MaterialTheme.typography.headlineSmall.copy(
                                     fontFamily = SongPadFonts.heading,
-                                    fontSize = 26.sp,
-                                    lineHeight = 29.sp,
+                                    fontSize = 21.sp,
+                                    lineHeight = 25.sp,
                                 ),
                                 color = c.text,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .clickable { viewModel.showDialog(SongDetailDialog.RenameSong) },
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(Radii.sm))
+                                    .clickable { viewModel.showDialog(SongDetailDialog.RenameSong) }
+                                    .padding(vertical = 4.dp),
                             )
-                            Surface(
-                                onClick = { viewModel.showDialog(SongDetailDialog.RenameSong) },
-                                shape = CircleShape,
-                                color = Color.Transparent,
-                                modifier = Modifier.size(30.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = SongPadIcons.EditPencil,
-                                        contentDescription = "Rename song",
-                                        tint = c.textSecondary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.weight(1f))
-                            Surface(
-                                onClick = viewModel::toggleFavorite,
-                                shape = CircleShape,
-                                color = Color.Transparent,
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (s.song.isFavorite) SongPadIcons.StarFilled else SongPadIcons.StarOutline,
-                                        contentDescription = "Favorite",
-                                        tint = if (s.song.isFavorite) c.accent else c.textTertiary,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
-                            }
+                            IconAction(
+                                icon = Icons.Filled.MoreVert,
+                                contentDescription = "Song options",
+                                onClick = { viewModel.showDialog(SongDetailDialog.SongOptions) },
+                                outlined = true,
+                            )
                         }
                     } else {
                         Spacer(Modifier.height(6.dp))
                     }
 
-                    // Pill sub-tabs (Home, Lyrics, Takes, Notes) matching Capture.html
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(start = Spacing.screen, end = Spacing.screen, bottom = if (compactHeaderForKeyboard) 6.dp else 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        SongDetailTab.entries.forEach { t ->
-                            FilterPill(
-                                text = t.label,
-                                selected = s.tab == t,
-                                onClick = { viewModel.selectTab(t) },
-                            )
-                        }
-                    }
+                    // VLC-inspired underline tabs synced with HorizontalPager
+                    SongDetailUnderlineTabs(
+                        tabs = SongDetailTab.entries,
+                        selectedTab = SongDetailTab.entries[pagerState.currentPage],
+                        pageOffsetFraction = pagerState.currentPageOffsetFraction,
+                        currentPage = pagerState.currentPage,
+                        onSelectTab = { tab ->
+                            viewModel.selectTab(tab)
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(tab.ordinal)
+                            }
+                        },
+                        modifier = Modifier.padding(bottom = if (compactHeaderForKeyboard) 4.dp else 8.dp),
+                    )
 
                     var lastNowPlaying by remember { mutableStateOf<NowPlaying?>(null) }
                     if (s.nowPlaying != null) {
@@ -364,37 +333,48 @@ fun SongDetailScreen(
                     val showQuickRecordFab = s.tab != SongDetailTab.NOTES && !isImeVisible && !showSelectionBar
 
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        when (s.tab) {
-                            SongDetailTab.HOME -> HomeTab(
-                                s = s,
-                                vm = viewModel,
-                                onSelectTab = viewModel::selectTab,
-                            )
-                            SongDetailTab.LYRICS -> LyricsTab(
-                                state = s.lyrics,
-                                vm = viewModel,
-                                scrollTarget = scrollTarget,
-                                onScrolled = { scrollTarget = null },
-                            )
-                            SongDetailTab.TAKES -> TakesTab(
-                                state = s.takes,
-                                vm = viewModel,
-                                onRecord = { onRecord(s.song.id) },
-                                scrollTarget = scrollTarget,
-                                onScrolled = { scrollTarget = null },
-                                selectionMode = s.isTakeSelectionMode,
-                                selectedTakeIds = s.selectedTakeIds,
-                            )
-                            SongDetailTab.NOTES -> NotesTab(
-                                state = s.notes,
-                                vm = viewModel,
-                                sections = s.lyrics.documentOrNull()?.sections.orEmpty(),
-                                takes = s.takes.takesOrEmpty(),
-                                nowPlaying = s.nowPlaying,
-                                scrollTarget = scrollTarget,
-                                onScrolled = { scrollTarget = null },
-                                onNavigateToRef = ::navigateToRef,
-                            )
+                        HorizontalPager(
+                            state = pagerState,
+                            userScrollEnabled = !s.isTakeSelectionMode,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
+                            when (SongDetailTab.entries[page]) {
+                                SongDetailTab.HOME -> HomeTab(
+                                    s = s,
+                                    vm = viewModel,
+                                    onSelectTab = { tab ->
+                                        viewModel.selectTab(tab)
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(tab.ordinal)
+                                        }
+                                    },
+                                )
+                                SongDetailTab.LYRICS -> LyricsTab(
+                                    state = s.lyrics,
+                                    vm = viewModel,
+                                    scrollTarget = scrollTarget,
+                                    onScrolled = { scrollTarget = null },
+                                )
+                                SongDetailTab.TAKES -> TakesTab(
+                                    state = s.takes,
+                                    vm = viewModel,
+                                    onRecord = { onRecord(s.song.id) },
+                                    scrollTarget = scrollTarget,
+                                    onScrolled = { scrollTarget = null },
+                                    selectionMode = s.isTakeSelectionMode,
+                                    selectedTakeIds = s.selectedTakeIds,
+                                )
+                                SongDetailTab.NOTES -> NotesTab(
+                                    state = s.notes,
+                                    vm = viewModel,
+                                    sections = s.lyrics.documentOrNull()?.sections.orEmpty(),
+                                    takes = s.takes.takesOrEmpty(),
+                                    nowPlaying = s.nowPlaying,
+                                    scrollTarget = scrollTarget,
+                                    onScrolled = { scrollTarget = null },
+                                    onNavigateToRef = ::navigateToRef,
+                                )
+                            }
                         }
 
                         // Floating playback bar + quick-record FAB overlaid with the same soft vertical
@@ -549,31 +529,78 @@ fun SongDetailScreen(
     when (val d = dialog) {
         SongDetailDialog.None -> Unit
         SongDetailDialog.SongOptions -> (state as? SongDetailState.Loaded)?.let { s ->
+            val isFinished = s.song.status == SongStatus.FINISHED
             val isArchived = s.song.status == SongStatus.ARCHIVED
-            val activeReminderLabel = s.activeSongReminder?.preset?.label ?: if (s.activeSongReminder != null) "Reminder set" else null
+            val activeReminderLabel = s.activeSongReminder?.preset?.label ?: if (s.activeSongReminder != null) "Set" else null
+            val statusSubtitle = buildList {
+                if (isFinished) add("Finished")
+                if (isArchived) add("Archived")
+                if (activeReminderLabel != null) add("Reminder: $activeReminderLabel")
+            }.joinToString(" · ").ifBlank { null }
+
             SongPadBottomSheet(
                 onDismiss = viewModel::closeDialog,
                 title = s.song.name,
-                subtitle = activeReminderLabel,
+                subtitle = statusSubtitle,
             ) {
-                SheetOptionRow(
-                    label = "Rename",
-                    onClick = { viewModel.showDialog(SongDetailDialog.RenameSong) },
-                )
-                SheetOptionRow(
-                    label = if (s.activeSongReminder != null) "Set reminder ($activeReminderLabel)" else "Set reminder",
-                    onClick = { viewModel.showDialog(SongDetailDialog.SetReminder(targetTake = null)) },
-                )
-                SheetOptionRow(
-                    label = "Export",
-                    onClick = { viewModel.closeDialog(); onExport(s.song.id) },
-                )
-                SheetOptionRow(
-                    label = if (isArchived) "Unarchive" else "Archive",
-                    onClick = { viewModel.toggleArchived(); viewModel.closeDialog() },
-                )
+                SheetOptionGroup {
+                    SheetOptionRow(
+                        label = "Rename",
+                        leadingIcon = Icons.Outlined.Edit,
+                        grouped = true,
+                        onClick = { viewModel.showDialog(SongDetailDialog.RenameSong) },
+                    )
+                    SheetOptionRow(
+                        label = if (s.song.isFavorite) "Remove from favorites" else "Add to favorites",
+                        leadingIcon = if (s.song.isFavorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
+                        accent = s.song.isFavorite,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.toggleFavorite(); viewModel.closeDialog() },
+                    )
+                    SheetOptionRow(
+                        label = if (isFinished) "Reopen as Ongoing" else "Mark as Finished",
+                        leadingIcon = if (isFinished) Icons.Outlined.Replay else Icons.Outlined.CheckCircle,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.toggleFinished(); viewModel.closeDialog() },
+                    )
+                    SheetOptionRow(
+                        label = if (isArchived) "Unarchive" else "Archive",
+                        leadingIcon = if (isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.toggleArchived(); viewModel.closeDialog() },
+                    )
+                    SheetOptionRow(
+                        label = "Set reminder",
+                        leadingIcon = Icons.Outlined.NotificationsActive,
+                        meta = activeReminderLabel,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.showDialog(SongDetailDialog.SetReminder(targetTake = null)) },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                SheetOptionGroup {
+                    SheetOptionRow(
+                        label = "Import into song",
+                        leadingIcon = Icons.Outlined.FileOpen,
+                        grouped = true,
+                        onClick = { viewModel.openImportDialog() },
+                    )
+                    SheetOptionRow(
+                        label = "Export & share",
+                        leadingIcon = Icons.Outlined.Share,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.closeDialog(); onExport(s.song.id) },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
                 SheetOptionRow(
                     label = "Delete song",
+                    leadingIcon = Icons.Outlined.Delete,
                     destructive = true,
                     onClick = { viewModel.showDialog(SongDetailDialog.ConfirmDeleteSong) },
                 )
@@ -587,15 +614,23 @@ fun SongDetailScreen(
                 title = "Set reminder",
                 subtitle = targetTitle,
             ) {
-                ReminderPreset.entries.forEach { preset ->
-                    SheetOptionRow(
-                        label = preset.label,
-                        onClick = { viewModel.setReminder(preset, d.targetTake) },
-                    )
+                SheetOptionGroup {
+                    ReminderPreset.entries.forEachIndexed { index, preset ->
+                        SheetOptionRow(
+                            label = preset.label,
+                            leadingIcon = Icons.Outlined.Schedule,
+                            accent = active?.preset == preset,
+                            grouped = true,
+                            showTopDivider = index > 0,
+                            onClick = { viewModel.setReminder(preset, d.targetTake) },
+                        )
+                    }
                 }
                 if (active != null) {
+                    Spacer(Modifier.height(4.dp))
                     SheetOptionRow(
-                        label = "Clear",
+                        label = "Clear reminder",
+                        leadingIcon = Icons.Outlined.NotificationsOff,
                         destructive = true,
                         onClick = { viewModel.clearReminder(d.targetTake) },
                     )
@@ -608,43 +643,71 @@ fun SongDetailScreen(
         is SongDetailDialog.TakeOptions -> (state as? SongDetailState.Loaded)?.let { s ->
             val isPlaying = s.nowPlaying?.take?.id == d.take.id && s.nowPlaying.isPlaying
             val takeReminder = s.activeTakeReminders[d.take.id]
-            val reminderSuffix = takeReminder?.preset?.label ?: if (takeReminder != null) "Set" else null
+            val reminderLabel = takeReminder?.preset?.label ?: if (takeReminder != null) "Set" else null
             SongPadBottomSheet(
                 onDismiss = viewModel::closeDialog,
                 title = d.take.name,
                 subtitle = "${d.take.type.label()} · ${DurationFormat.mmss(d.take.durationMs)} · ${d.take.meta.createdAt.relativeTimeLabel()}",
             ) {
-                SheetOptionRow(
-                    label = if (isPlaying) "Pause" else "Play",
-                    onClick = { viewModel.togglePlayPause(d.take); viewModel.closeDialog() },
-                )
-                SheetOptionRow(
-                    label = "Rename",
-                    onClick = { viewModel.showDialog(SongDetailDialog.RenameTake(d.take)) },
-                )
-                SheetOptionRow(
-                    label = if (reminderSuffix != null) "Set reminder ($reminderSuffix)" else "Set reminder",
-                    onClick = { viewModel.showDialog(SongDetailDialog.SetReminder(targetTake = d.take)) },
-                )
-                SheetOptionRow(
-                    label = "Duplicate",
-                    onClick = { viewModel.duplicateTake(d.take.id) },
-                )
-                SheetOptionRow(
-                    label = "Export take",
-                    onClick = { viewModel.closeDialog(); onExportTake(s.song.id, d.take.id) },
-                )
-                SheetOptionRow(
-                    label = "Move to another song…",
-                    onClick = { viewModel.openMoveTakeDialog(d.take) },
-                )
-                SheetOptionRow(
-                    label = "Select multiple…",
-                    onClick = { viewModel.enterTakeSelectionMode(d.take.id) },
-                    modifier = Modifier.testTag("take_options_select_multiple"),
-                )
+                SheetOptionGroup {
+                    SheetOptionRow(
+                        label = if (isPlaying) "Pause" else "Play",
+                        leadingIcon = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        accent = isPlaying,
+                        grouped = true,
+                        onClick = { viewModel.togglePlayPause(d.take); viewModel.closeDialog() },
+                    )
+                    SheetOptionRow(
+                        label = "Rename",
+                        leadingIcon = Icons.Outlined.Edit,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.showDialog(SongDetailDialog.RenameTake(d.take)) },
+                    )
+                    SheetOptionRow(
+                        label = "Set reminder",
+                        leadingIcon = Icons.Outlined.NotificationsActive,
+                        meta = reminderLabel,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.showDialog(SongDetailDialog.SetReminder(targetTake = d.take)) },
+                    )
+                    SheetOptionRow(
+                        label = "Duplicate",
+                        leadingIcon = Icons.Outlined.ContentCopy,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.duplicateTake(d.take.id) },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                SheetOptionGroup {
+                    SheetOptionRow(
+                        label = "Export take",
+                        leadingIcon = Icons.Outlined.Share,
+                        grouped = true,
+                        onClick = { viewModel.closeDialog(); onExportTake(s.song.id, d.take.id) },
+                    )
+                    SheetOptionRow(
+                        label = "Move to another song…",
+                        leadingIcon = Icons.AutoMirrored.Outlined.DriveFileMove,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.openMoveTakeDialog(d.take) },
+                    )
+                    SheetOptionRow(
+                        label = "Select multiple…",
+                        leadingIcon = Icons.Outlined.Checklist,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.enterTakeSelectionMode(d.take.id) },
+                        modifier = Modifier.testTag("take_options_select_multiple"),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
                 SheetOptionRow(
                     label = "Delete take",
+                    leadingIcon = Icons.Outlined.Delete,
                     destructive = true,
                     onClick = { viewModel.showDialog(SongDetailDialog.ConfirmDeleteTake(d.take)) },
                 )
@@ -655,14 +718,20 @@ fun SongDetailScreen(
             onDismiss = viewModel::closeDialog,
             title = "Move \"${d.take.name}\" to…",
         ) {
-            d.songs.forEach { song ->
-                SheetOptionRow(
-                    label = song.name,
-                    meta = "${song.takeCount} take${if (song.takeCount == 1) "" else "s"}",
-                    onClick = { viewModel.moveTake(d.take.id, song.id) },
-                )
-            }
-            if (d.songs.isEmpty()) {
+            if (d.songs.isNotEmpty()) {
+                SheetOptionGroup {
+                    d.songs.forEachIndexed { index, song ->
+                        SheetOptionRow(
+                            label = song.name,
+                            leadingIcon = SongPadIcons.MusicNote,
+                            meta = "${song.takeCount} take${if (song.takeCount == 1) "" else "s"}",
+                            grouped = true,
+                            showTopDivider = index > 0,
+                            onClick = { viewModel.moveTake(d.take.id, song.id) },
+                        )
+                    }
+                }
+            } else {
                 Text("No other songs available.", Modifier.padding(Spacing.lg), color = c.textSecondary)
             }
         }
@@ -671,19 +740,28 @@ fun SongDetailScreen(
             title = d.section.displayLabel,
             subtitle = d.section.bodyText.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: "Empty lyric section",
         ) {
-            SheetOptionRow(
-                label = "Edit in Lyrics",
-                onClick = {
-                    viewModel.closeDialog()
-                    navigateToRef(SongDetailTab.LYRICS, d.section.id)
-                },
-            )
-            SheetOptionRow(
-                label = "Change section tag…",
-                onClick = { viewModel.showDialog(SongDetailDialog.RetagSection(d.section)) },
-            )
+            SheetOptionGroup {
+                SheetOptionRow(
+                    label = "Edit in Lyrics",
+                    leadingIcon = Icons.Outlined.Edit,
+                    grouped = true,
+                    onClick = {
+                        viewModel.closeDialog()
+                        navigateToRef(SongDetailTab.LYRICS, d.section.id)
+                    },
+                )
+                SheetOptionRow(
+                    label = "Change section tag…",
+                    leadingIcon = Icons.Outlined.Label,
+                    grouped = true,
+                    showTopDivider = true,
+                    onClick = { viewModel.showDialog(SongDetailDialog.RetagSection(d.section)) },
+                )
+            }
+            Spacer(Modifier.height(4.dp))
             SheetOptionRow(
                 label = "Delete section",
+                leadingIcon = Icons.Outlined.Delete,
                 destructive = true,
                 onClick = { viewModel.showDialog(SongDetailDialog.ConfirmDeleteSection(d.section.id, d.section.displayLabel)) },
             )
@@ -703,31 +781,46 @@ fun SongDetailScreen(
                 title = noteTitle,
                 subtitle = "Note · ${d.note.meta.updatedAt.relativeTimeLabel()}",
             ) {
-                if (voiceTake != null) {
+                SheetOptionGroup {
+                    var hasRow = false
+                    if (voiceTake != null) {
+                        SheetOptionRow(
+                            label = if (isPlayingVoice) "Pause voice note" else "Play voice note",
+                            leadingIcon = if (isPlayingVoice) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            accent = isPlayingVoice,
+                            grouped = true,
+                            onClick = { viewModel.togglePlayPause(voiceTake); viewModel.closeDialog() },
+                        )
+                        hasRow = true
+                    }
                     SheetOptionRow(
-                        label = if (isPlayingVoice) "Pause voice note" else "Play voice note",
-                        onClick = { viewModel.togglePlayPause(voiceTake); viewModel.closeDialog() },
-                    )
-                }
-                SheetOptionRow(
-                    label = "View in Notes",
-                    onClick = {
-                        viewModel.closeDialog()
-                        navigateToRef(SongDetailTab.NOTES, d.note.id)
-                    },
-                )
-                if (d.note.voiceTakeId == null) {
-                    SheetOptionRow(
-                        label = "Edit note",
+                        label = "View in Notes",
+                        leadingIcon = Icons.Outlined.Visibility,
+                        grouped = true,
+                        showTopDivider = hasRow,
                         onClick = {
                             viewModel.closeDialog()
-                            viewModel.selectTab(SongDetailTab.NOTES)
-                            viewModel.composeNote(d.note.bodyText, d.note.id)
+                            navigateToRef(SongDetailTab.NOTES, d.note.id)
                         },
                     )
+                    if (d.note.voiceTakeId == null) {
+                        SheetOptionRow(
+                            label = "Edit note",
+                            leadingIcon = Icons.Outlined.Edit,
+                            grouped = true,
+                            showTopDivider = true,
+                            onClick = {
+                                viewModel.closeDialog()
+                                viewModel.selectTab(SongDetailTab.NOTES)
+                                viewModel.composeNote(d.note.bodyText, d.note.id)
+                            },
+                        )
+                    }
                 }
+                Spacer(Modifier.height(4.dp))
                 SheetOptionRow(
                     label = "Delete note",
+                    leadingIcon = Icons.Outlined.Delete,
                     destructive = true,
                     onClick = { viewModel.showDialog(SongDetailDialog.ConfirmDeleteNote(d.note.id)) },
                 )
@@ -763,27 +856,72 @@ fun SongDetailScreen(
     }
 }
 
+/**
+ * VLC-inspired underline tab strip: crisp uppercase labels across the full width with a sliding
+ * accent indicator bar directly synchronized to the pager offset.
+ */
 @Composable
-private fun StatusHeaderPill(
-    label: String,
-    active: Boolean,
-    activeBg: Color,
-    activeFg: Color,
-    onClick: () -> Unit,
+private fun SongDetailUnderlineTabs(
+    tabs: List<SongDetailTab>,
+    selectedTab: SongDetailTab,
+    pageOffsetFraction: Float,
+    currentPage: Int,
+    onSelectTab: (SongDetailTab) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = SongPadTheme.colors
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(Radii.pill),
-        color = if (active) activeBg else c.surface,
-        contentColor = if (active) activeFg else c.textSecondary,
-        border = BorderStroke(1.dp, if (active) activeBg else c.divider),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        )
+    Column(modifier = modifier.fillMaxWidth()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val tabWidth = maxWidth / tabs.size
+            val indicatorFraction = (currentPage + pageOffsetFraction).coerceIn(0f, (tabs.size - 1).toFloat())
+            val indicatorWidth = tabWidth * 0.62f
+            val indicatorStart = tabWidth * indicatorFraction + (tabWidth - indicatorWidth) / 2f
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEach { tab ->
+                        val isSelected = selectedTab == tab
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onSelectTab(tab) }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tab.label.uppercase(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 12.5.sp,
+                                    letterSpacing = 0.8.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (isSelected) c.accent else c.textSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                Box(modifier = Modifier.fillMaxWidth().height(2.5.dp)) {
+                    HorizontalDivider(
+                        color = c.divider.copy(alpha = 0.45f),
+                        thickness = 0.5.dp,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(start = indicatorStart)
+                            .width(indicatorWidth)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                            .background(c.accent)
+                            .align(Alignment.BottomStart),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1366,13 +1504,18 @@ internal fun SectionTagBottomSheet(
     onDismiss: () -> Unit,
 ) {
     SongPadBottomSheet(onDismiss = onDismiss, title = title) {
-        SectionTag.entries.filter { it != SectionTag.CUSTOM }.forEach { tag ->
-            SheetOptionRow(
-                label = tag.label,
-                meta = if (activeTag == tag) "✓" else null,
-                accent = activeTag == tag,
-                onClick = { onSelectTag(tag, null) },
-            )
+        SheetOptionGroup {
+            SectionTag.entries.filter { it != SectionTag.CUSTOM }.forEachIndexed { index, tag ->
+                SheetOptionRow(
+                    label = tag.label,
+                    leadingIcon = Icons.Outlined.Label,
+                    meta = if (activeTag == tag) "Active" else null,
+                    accent = activeTag == tag,
+                    grouped = true,
+                    showTopDivider = index > 0,
+                    onClick = { onSelectTag(tag, null) },
+                )
+            }
         }
         var custom by remember { mutableStateOf("") }
         Row(
