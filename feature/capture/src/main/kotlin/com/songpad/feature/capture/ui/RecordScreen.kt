@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +83,7 @@ import com.songpad.core.model.state.PermissionState
 import com.songpad.core.model.take.QualityMode
 import com.songpad.core.model.take.TakeType
 import com.songpad.core.model.usecase.DurationFormat
+import com.songpad.core.ui.components.AutoScrollingLyricField
 import com.songpad.core.ui.components.ConfirmDialog
 import com.songpad.core.ui.components.EmptyState
 import com.songpad.core.ui.components.GlassPill
@@ -102,6 +106,8 @@ import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadFonts
 import com.songpad.core.ui.theme.SongPadTheme
 import com.songpad.core.ui.theme.Spacing
+import com.songpad.core.ui.theme.rememberIsCompactLandscape
+import com.songpad.core.ui.theme.rememberIsImeVisible
 import com.songpad.feature.capture.CaptureEffect
 import com.songpad.feature.capture.CaptureIntent
 import com.songpad.feature.capture.CaptureState
@@ -304,9 +310,46 @@ fun RecordContent(
         }
     }
 
-    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val isImeVisible = rememberIsImeVisible()
+    val isCompactLandscape = rememberIsCompactLandscape()
     val compactForLyricsKeyboard = isImeVisible && lyricsLayer
+    val focusManager = LocalFocusManager.current
 
+    val resolvedTitle = activeSongName
+        ?: activeLyrics?.name?.takeIf { lyricsLayer }
+        ?: if (boundSongId != null) "Song take" else "Loose idea"
+
+    if (isCompactLandscape) {
+        CompactLandscapeRecordLayout(
+            state = state,
+            title = resolvedTitle,
+            voiceActive = voiceActive,
+            pianoActive = pianoActive,
+            lyricsLayer = lyricsLayer,
+            isImeVisible = isImeVisible,
+            reviewPeaks = reviewPeaks,
+            amplitudes = amplitudes,
+            activeLyrics = activeLyrics,
+            keySize = keySize,
+            keySizeOrd = keySizeOrd,
+            octaveShift = octaveShift,
+            onKeySizeSmaller = { if (keySizeOrd > 0) keySizeOrd-- },
+            onKeySizeLarger = { if (keySizeOrd < PianoKeySize.entries.lastIndex) keySizeOrd++ },
+            onOctaveDown = { if (octaveShift > -2) octaveShift-- },
+            onOctaveUp = { if (octaveShift < 2) octaveShift++ },
+            onToggleVoice = { toggleVoice() },
+            onTogglePiano = { togglePiano() },
+            onToggleLyrics = { toggleLyrics() },
+            onEditLyricsSection = onEditLyricsSection,
+            onRetagLyricsSection = { retaggingSection = it },
+            onDeleteLyricsSection = onDeleteLyricsSection,
+            onAddLyricsSection = { showAddSectionSheet = true },
+            onDismissKeyboard = { focusManager.clearFocus() },
+            dispatch = dispatch,
+            onSave = { dispatch(CaptureIntent.Save(takeName = "", newSongName = null)) },
+            onClose = onClose,
+        )
+    } else {
     Column(Modifier.fillMaxSize().background(c.bg)) {
         // Top Bar: [✕ Close] + [Voice] [Piano] [Lyrics] layer pills
         Row(
@@ -539,6 +582,7 @@ fun RecordContent(
                 },
             )
         }
+    }
     }
 
     val confirmDiscard = when (state) {
@@ -1295,4 +1339,795 @@ private fun interruptionCopy(reason: InterruptionReason): String = when (reason)
     InterruptionReason.HEADPHONES_UNPLUGGED -> "Recording paused — headphones were unplugged."
     InterruptionReason.BLUETOOTH_DISCONNECTED -> "Recording paused — a Bluetooth device disconnected."
     InterruptionReason.LOW_STORAGE -> "Recording paused — the device is almost out of storage."
+}
+
+@Composable
+private fun CompactLandscapeRecordLayout(
+    state: CaptureState,
+    title: String,
+    voiceActive: Boolean,
+    pianoActive: Boolean,
+    lyricsLayer: Boolean,
+    isImeVisible: Boolean,
+    reviewPeaks: FloatArray,
+    amplitudes: SharedFlow<Float>,
+    activeLyrics: LyricsDocument?,
+    keySize: PianoKeySize,
+    keySizeOrd: Int,
+    octaveShift: Int,
+    onKeySizeSmaller: () -> Unit,
+    onKeySizeLarger: () -> Unit,
+    onOctaveDown: () -> Unit,
+    onOctaveUp: () -> Unit,
+    onToggleVoice: () -> Unit,
+    onTogglePiano: () -> Unit,
+    onToggleLyrics: () -> Unit,
+    onEditLyricsSection: (String, String) -> Unit,
+    onRetagLyricsSection: (Section) -> Unit,
+    onDeleteLyricsSection: (String) -> Unit,
+    onAddLyricsSection: () -> Unit,
+    onDismissKeyboard: () -> Unit,
+    dispatch: (CaptureIntent) -> Unit,
+    onSave: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val c = SongPadTheme.colors
+    val sortedSections = remember(activeLyrics) { activeLyrics?.sections?.sortedBy { it.sortOrder }.orEmpty() }
+    var selectedSectionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var knownSectionIds by remember { mutableStateOf<Set<String>?>(null) }
+    var autoFocusSectionId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(sortedSections.map { it.id }) {
+        val currentIds = sortedSections.map { it.id }.toSet()
+        val prev = knownSectionIds
+        if (prev != null && currentIds.size > prev.size) {
+            val addedId = sortedSections.lastOrNull { it.id !in prev }?.id
+            if (addedId != null) {
+                selectedSectionId = addedId
+                autoFocusSectionId = addedId
+            }
+        } else if (selectedSectionId == null || sortedSections.none { it.id == selectedSectionId }) {
+            selectedSectionId = sortedSections.lastOrNull()?.id
+        }
+        knownSectionIds = currentIds
+    }
+
+    val activeSection = remember(sortedSections, selectedSectionId) {
+        sortedSections.firstOrNull { it.id == selectedSectionId } ?: sortedSections.firstOrNull()
+    }
+
+    val isFocusWriteMode = isImeVisible && lyricsLayer
+
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        if (isFocusWriteMode) {
+            // Ultra-slim 38dp Focus-Write bar so 4-5 lines of lyrics stay visible above the landscape keyboard
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = SongPadFonts.heading,
+                            fontSize = 15.sp,
+                        ),
+                        color = c.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    activeSection?.let { sec ->
+                        TagChip(
+                            text = sec.displayLabel,
+                            tone = TagTone.Accent,
+                            onClick = { onRetagLyricsSection(sec) },
+                        )
+                    }
+                    if (state is CaptureState.Recording || state is CaptureState.Paused || state is CaptureState.Reviewing) {
+                        val elapsed = when (state) {
+                            is CaptureState.Recording -> state.elapsedMs
+                            is CaptureState.Paused -> state.elapsedMs
+                            is CaptureState.Reviewing -> state.review.positionMs
+                            else -> 0L
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(Radii.pill),
+                            color = if (state is CaptureState.Recording) c.record.copy(alpha = 0.14f) else c.surface,
+                            border = BorderStroke(1.dp, if (state is CaptureState.Recording) c.record.copy(alpha = 0.4f) else c.divider),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                if (state is CaptureState.Recording) {
+                                    Box(Modifier.size(6.dp).clip(CircleShape).background(c.record))
+                                }
+                                Text(
+                                    text = DurationFormat.mmss(elapsed),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = if (state is CaptureState.Recording) c.record else c.text,
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (state is CaptureState.Recording) {
+                        Surface(
+                            onClick = { dispatch(CaptureIntent.Pause) },
+                            shape = CircleShape,
+                            color = c.record,
+                            contentColor = c.onAccent,
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(SongPadIcons.Pause, "Pause", modifier = Modifier.size(13.dp))
+                            }
+                        }
+                        Surface(
+                            onClick = onSave,
+                            shape = RoundedCornerShape(Radii.pill),
+                            color = c.accent,
+                            contentColor = c.onAccent,
+                        ) {
+                            Text(
+                                text = "Save",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onDismissKeyboard,
+                        shape = RoundedCornerShape(Radii.pill),
+                        color = c.accent,
+                        contentColor = c.onAccent,
+                    ) {
+                        Text(
+                            text = "Done",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = c.divider, thickness = 0.8.dp)
+            // Edge-to-edge writing canvas so the typed lines are maximally visible above IME
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(c.surface)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                if (activeSection != null) {
+                    key(activeSection.id) {
+                        AutoScrollingLyricField(
+                            value = activeSection.bodyText,
+                            onValueChange = { onEditLyricsSection(activeSection.id, it) },
+                            placeholder = "Write while you play…",
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = c.text,
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                            ),
+                            placeholderColor = c.textTertiary,
+                            cursorColor = c.accent,
+                            autoFocus = true,
+                            onAutoFocused = {
+                                if (autoFocusSectionId == activeSection.id) autoFocusSectionId = null
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+            return@Column
+        }
+
+        // Row 1: Unified Studio Console Bar (~50dp) — Close + Title + Center Transport + Layer Pills
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            IconAction(
+                icon = Icons.Filled.Close,
+                contentDescription = "Close",
+                onClick = onClose,
+                outlined = true,
+            )
+            Column(modifier = Modifier.widthIn(min = 84.dp, max = 148.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = SongPadFonts.heading,
+                        fontSize = 16.sp,
+                        lineHeight = 19.sp,
+                    ),
+                    color = c.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (state is CaptureState.Recording) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(c.record))
+                    }
+                    Text(
+                        text = when (state) {
+                            is CaptureState.Recording -> "RECORDING"
+                            is CaptureState.Paused, is CaptureState.Reviewing -> "PAUSED"
+                            is CaptureState.Interrupted -> "INTERRUPTED"
+                            else -> "READY"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.8.sp,
+                        ),
+                        color = if (state is CaptureState.Recording) c.record else c.textTertiary,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // Center inline studio transport (never clipped, thumb-safe above piano!)
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                CompactLandscapeTransport(
+                    state = state,
+                    amplitudes = amplitudes,
+                    reviewPeaks = reviewPeaks,
+                    dispatch = dispatch,
+                    onSave = onSave,
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LayerTogglePill(label = "Voice", active = voiceActive, onClick = onToggleVoice)
+                LayerTogglePill(label = "Piano", active = pianoActive, onClick = onTogglePiano)
+                LayerTogglePill(label = "Lyrics", active = lyricsLayer, onClick = onToggleLyrics)
+            }
+        }
+
+        HorizontalDivider(color = c.divider, thickness = 0.8.dp)
+
+        // Main Stage (100% remaining height)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            when (state) {
+                is CaptureState.Saving -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Saving…", style = MaterialTheme.typography.titleMedium, color = c.textSecondary)
+                }
+                is CaptureState.Saved -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Saved", style = MaterialTheme.typography.titleMedium, color = c.success)
+                }
+                is CaptureState.Discarded -> EmptyState(
+                    icon = SongPadIcons.Mic,
+                    title = "Recording discarded",
+                    body = "Nothing was kept.",
+                    actionLabel = "Record again",
+                    onAction = { dispatch(CaptureIntent.Reset) },
+                )
+                is CaptureState.Failed -> EmptyState(
+                    icon = SongPadIcons.Mic,
+                    title = "Recording failed",
+                    body = state.error.message,
+                    actionLabel = "Try again",
+                    onAction = { dispatch(CaptureIntent.Reset) },
+                )
+                is CaptureState.PermissionDenied -> EmptyState(
+                    icon = SongPadIcons.Mic,
+                    title = "SongPad needs the microphone",
+                    body = "Recording captures audio only while this screen is open.",
+                    actionLabel = if (state.permanent) "Open settings" else "Allow microphone",
+                    onAction = { dispatch(CaptureIntent.Start) },
+                )
+                is CaptureState.LowStorage -> EmptyState(
+                    icon = SongPadIcons.Mic,
+                    title = "Not enough free space",
+                    body = "About ${state.freeBytes / (1024 * 1024)} MB is free.",
+                    actionLabel = "Try again",
+                    onAction = { dispatch(CaptureIntent.Reset) },
+                )
+                else -> {
+                    when {
+                        pianoActive && lyricsLayer -> {
+                            Column(Modifier.fillMaxSize()) {
+                                // Slim scrollable Lyrics ribbon above full-width Piano
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(66.dp)
+                                        .background(c.bg)
+                                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (activeSection != null) {
+                                        TagChip(
+                                            text = activeSection.displayLabel,
+                                            tone = TagTone.Accent,
+                                            onClick = { onRetagLyricsSection(activeSection) },
+                                        )
+                                        key(activeSection.id) {
+                                            var text by remember(activeSection.id) { mutableStateOf(activeSection.bodyText) }
+                                            LaunchedEffect(activeSection.bodyText) {
+                                                if (text != activeSection.bodyText) text = activeSection.bodyText
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = c.surface,
+                                                border = BorderStroke(1.dp, c.divider),
+                                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    contentAlignment = Alignment.CenterStart,
+                                                ) {
+                                                    BasicTextField(
+                                                        value = text,
+                                                        onValueChange = { text = it; onEditLyricsSection(activeSection.id, it) },
+                                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                            color = c.text,
+                                                            fontSize = 13.5.sp,
+                                                            lineHeight = 18.sp,
+                                                        ),
+                                                        cursorBrush = SolidColor(c.accent),
+                                                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                                        maxLines = 2,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        decorationBox = { inner ->
+                                                            if (text.isEmpty()) {
+                                                                Text(
+                                                                    text = "Write while you play…",
+                                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                                                                    color = c.textTertiary,
+                                                                )
+                                                            }
+                                                            inner()
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = onAddLyricsSection,
+                                        shape = RoundedCornerShape(Radii.pill),
+                                        color = c.accent100,
+                                        contentColor = c.accent800,
+                                    ) {
+                                        Text(
+                                            text = "+ Section",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = c.divider, thickness = 0.8.dp)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .background(c.surface)
+                                        .padding(top = 4.dp, bottom = 2.dp),
+                                ) {
+                                    PianoControlsBar(
+                                        keySize = keySize,
+                                        onKeySizeSmaller = onKeySizeSmaller,
+                                        onKeySizeLarger = onKeySizeLarger,
+                                        octaveShift = octaveShift,
+                                        onOctaveDown = onOctaveDown,
+                                        onOctaveUp = onOctaveUp,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    PianoKeyboard(
+                                        dispatch = dispatch,
+                                        startNote = 48 + 12 * octaveShift,
+                                        octaves = 3,
+                                        keySize = keySize,
+                                        keyHeight = null,
+                                        fillWidth = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                        pianoActive -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(c.surface)
+                                    .padding(top = 6.dp, bottom = 4.dp),
+                            ) {
+                                PianoControlsBar(
+                                    keySize = keySize,
+                                    onKeySizeSmaller = onKeySizeSmaller,
+                                    onKeySizeLarger = onKeySizeLarger,
+                                    octaveShift = octaveShift,
+                                    onOctaveDown = onOctaveDown,
+                                    onOctaveUp = onOctaveUp,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                PianoKeyboard(
+                                    dispatch = dispatch,
+                                    startNote = 48 + 12 * octaveShift,
+                                    octaves = 3,
+                                    keySize = keySize,
+                                    keyHeight = null,
+                                    fillWidth = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        lyricsLayer -> {
+                            // Songwriter Split Desk: Left 152dp Section Rail + Right Spacious Lyric Editor
+                            Row(Modifier.fillMaxSize()) {
+                                Column(
+                                    modifier = Modifier
+                                        .width(152.dp)
+                                        .fillMaxHeight()
+                                        .background(c.surfaceVariant.copy(alpha = 0.35f))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = "SECTIONS",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp,
+                                            letterSpacing = 0.8.sp,
+                                        ),
+                                        color = c.textTertiary,
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        sortedSections.forEach { sec ->
+                                            val selected = sec.id == activeSection?.id
+                                            Surface(
+                                                onClick = { selectedSectionId = sec.id },
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (selected) c.accent100 else Color.Transparent,
+                                                contentColor = if (selected) c.accent800 else c.textSecondary,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    Text(
+                                                        text = sec.displayLabel,
+                                                        style = MaterialTheme.typography.labelMedium.copy(
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                            fontSize = 12.5.sp,
+                                                        ),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    if (selected) {
+                                                        Box(Modifier.size(6.dp).clip(CircleShape).background(c.accent))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = onAddLyricsSection,
+                                        shape = RoundedCornerShape(Radii.pill),
+                                        color = c.surface,
+                                        contentColor = c.accent,
+                                        border = BorderStroke(1.dp, c.divider),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 7.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "+ Section",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                                            )
+                                        }
+                                    }
+                                }
+                                VerticalDivider(color = c.divider, thickness = 0.8.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .padding(12.dp),
+                                ) {
+                                    if (activeSection != null) {
+                                        key(activeSection.id) {
+                                            Surface(
+                                                shape = RoundedCornerShape(20.dp),
+                                                color = c.surface,
+                                                border = BorderStroke(1.dp, c.divider),
+                                                modifier = Modifier.fillMaxSize(),
+                                            ) {
+                                                Column(Modifier.fillMaxSize().padding(14.dp)) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                    ) {
+                                                        TagChip(
+                                                            text = activeSection.displayLabel,
+                                                            tone = TagTone.Accent,
+                                                            onClick = { onRetagLyricsSection(activeSection) },
+                                                        )
+                                                        Surface(
+                                                            onClick = { onDeleteLyricsSection(activeSection.id) },
+                                                            shape = CircleShape,
+                                                            color = Color.Transparent,
+                                                            modifier = Modifier.size(28.dp),
+                                                        ) {
+                                                            Box(contentAlignment = Alignment.Center) {
+                                                                Icon(Icons.Filled.Close, "Delete section", tint = c.textTertiary, modifier = Modifier.size(15.dp))
+                                                            }
+                                                        }
+                                                    }
+                                                    HorizontalDivider(color = c.divider.copy(alpha = 0.5f), thickness = 0.6.dp)
+                                                    Spacer(Modifier.height(8.dp))
+                                                    AutoScrollingLyricField(
+                                                        value = activeSection.bodyText,
+                                                        onValueChange = { onEditLyricsSection(activeSection.id, it) },
+                                                        placeholder = "Write while you play…",
+                                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                            color = c.text,
+                                                            fontSize = 15.sp,
+                                                            lineHeight = 22.sp,
+                                                        ),
+                                                        placeholderColor = c.textTertiary,
+                                                        cursorColor = c.accent,
+                                                        autoFocus = autoFocusSectionId == activeSection.id,
+                                                        onAutoFocused = {
+                                                            if (autoFocusSectionId == activeSection.id) autoFocusSectionId = null
+                                                        },
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .fillMaxWidth(),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            WaveformTimerStage(
+                                state = state,
+                                amplitudes = amplitudes,
+                                reviewPeaks = reviewPeaks,
+                                compact = true,
+                                onScrub = { dispatch(CaptureIntent.Scrub(it)) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactLandscapeTransport(
+    state: CaptureState,
+    amplitudes: SharedFlow<Float>,
+    reviewPeaks: FloatArray,
+    dispatch: (CaptureIntent) -> Unit,
+    onSave: () -> Unit,
+) {
+    val c = SongPadTheme.colors
+    when (state) {
+        is CaptureState.Ready, is CaptureState.PermissionDenied -> Surface(
+            onClick = { dispatch(CaptureIntent.Start) },
+            shape = RoundedCornerShape(Radii.pill),
+            color = c.record,
+            contentColor = c.onAccent,
+            shadowElevation = 4.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(SongPadIcons.Mic, null, modifier = Modifier.size(16.dp))
+                Text(
+                    text = "Record",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                )
+            }
+        }
+        is CaptureState.Recording -> GlassPill(
+            modifier = Modifier.widthIn(max = 330.dp).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
+        ) {
+            Surface(
+                onClick = { dispatch(CaptureIntent.RequestDiscard) },
+                shape = CircleShape,
+                color = c.surface,
+                border = BorderStroke(1.dp, c.divider),
+                modifier = Modifier.size(28.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Close, "Discard", tint = c.destructive, modifier = Modifier.size(14.dp))
+                }
+            }
+            Spacer(Modifier.width(5.dp))
+            Surface(
+                onClick = onSave,
+                shape = RoundedCornerShape(Radii.pill),
+                color = c.accent,
+                contentColor = c.onAccent,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(SongPadIcons.Check, null, modifier = Modifier.size(12.dp))
+                    Text("Save", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp))
+                }
+            }
+            Spacer(Modifier.width(5.dp))
+            Surface(
+                onClick = { dispatch(CaptureIntent.Pause) },
+                shape = CircleShape,
+                color = c.record,
+                contentColor = c.onAccent,
+                modifier = Modifier.size(28.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(SongPadIcons.Pause, "Pause", modifier = Modifier.size(13.dp))
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            LiveWaveform(
+                amplitudes = amplitudes,
+                isRecording = true,
+                modifier = Modifier.weight(1f).height(22.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = DurationFormat.mmss(state.elapsedMs),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.5.sp,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = c.text,
+            )
+        }
+        is CaptureState.Paused, is CaptureState.Reviewing -> {
+            val playing = state is CaptureState.Reviewing && state.review.isPlaying
+            val review = when (state) {
+                is CaptureState.Paused -> state.review
+                is CaptureState.Reviewing -> state.review
+                else -> null
+            }
+            val elapsed = when (state) {
+                is CaptureState.Paused -> state.elapsedMs
+                is CaptureState.Reviewing -> state.elapsedMs
+                else -> 0L
+            }
+            GlassPill(
+                modifier = Modifier.widthIn(max = 350.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
+            ) {
+                Surface(
+                    onClick = { dispatch(CaptureIntent.RequestDiscard) },
+                    shape = CircleShape,
+                    color = c.surface,
+                    border = BorderStroke(1.dp, c.divider),
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Close, "Discard", tint = c.destructive, modifier = Modifier.size(14.dp))
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
+                Surface(
+                    onClick = onSave,
+                    shape = RoundedCornerShape(Radii.pill),
+                    color = c.accent,
+                    contentColor = c.onAccent,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(SongPadIcons.Check, null, modifier = Modifier.size(12.dp))
+                        Text("Save", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp))
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
+                Surface(
+                    onClick = { dispatch(if (playing) CaptureIntent.PauseReview else CaptureIntent.PlayReview) },
+                    shape = CircleShape,
+                    color = c.surface,
+                    border = BorderStroke(1.dp, c.divider),
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (playing) SongPadIcons.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (playing) "Pause review" else "Play review",
+                            tint = c.text,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
+                RecordButton(
+                    isRecording = false,
+                    onClick = { dispatch(CaptureIntent.Resume) },
+                    size = 28.dp,
+                    haloWidth = 2.dp,
+                )
+                Spacer(Modifier.width(6.dp))
+                SeekableWaveform(
+                    peaks = reviewPeaks,
+                    progress = review?.progress ?: 0f,
+                    onSeek = { dispatch(CaptureIntent.Scrub(it)) },
+                    modifier = Modifier.weight(1f).height(22.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = DurationFormat.mmss(review?.positionMs?.takeIf { it > 0 } ?: elapsed),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = c.text,
+                )
+            }
+        }
+        is CaptureState.Interrupted -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SecondaryButton("Discard", onClick = { dispatch(CaptureIntent.RequestDiscard) }, destructive = true)
+            SecondaryButton("Resume", onClick = { dispatch(CaptureIntent.Resume) })
+            PrimaryButton("Save", onClick = onSave, compact = true)
+        }
+        else -> Unit
+    }
 }

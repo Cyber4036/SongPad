@@ -4,6 +4,8 @@ import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -57,6 +59,8 @@ fun PianoKeyboard(
     octaves: Int = 2,
     keySize: PianoKeySize = PianoKeySize.MEDIUM,
     modifier: Modifier = Modifier,
+    keyHeight: Dp? = 148.dp,
+    fillWidth: Boolean = false,
 ) {
     val c = SongPadTheme.colors
     val whiteKeyColor = Color(0xFFF4F1EC)
@@ -88,12 +92,15 @@ fun PianoKeyboard(
     val totalWidth = keySize.whiteKeyWidth * whiteNotes.size
     val scrollState = rememberScrollState()
 
-    Box(modifier = modifier.fillMaxWidth().horizontalScroll(scrollState)) {
-        Canvas(
-            Modifier
-                .width(totalWidth)
-                .height(148.dp)
-                .pointerInput(startNote, octaves, keySize) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val effectiveWidth = if (fillWidth && maxWidth > totalWidth) maxWidth else totalWidth
+        val heightMod = if (keyHeight != null) Modifier.height(keyHeight) else Modifier.fillMaxHeight()
+        Box(modifier = Modifier.fillMaxWidth().then(if (keyHeight == null) Modifier.fillMaxHeight() else Modifier).horizontalScroll(scrollState)) {
+            Canvas(
+                Modifier
+                    .width(effectiveWidth)
+                    .then(heightMod)
+                    .pointerInput(startNote, octaves, keySize, effectiveWidth) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Main)
@@ -146,6 +153,7 @@ fun PianoKeyboard(
                 labelColor = labelColor,
                 labelPressedColor = labelPressedColor,
             )
+        }
         }
     }
 }

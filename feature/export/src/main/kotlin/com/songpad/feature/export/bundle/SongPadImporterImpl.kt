@@ -12,11 +12,16 @@ import com.songpad.core.model.data.TakeRepository
 import com.songpad.core.model.error.DataError
 import com.songpad.core.model.error.domainFailure
 import com.songpad.core.model.export.ExportSource
+import com.songpad.core.model.export.ImportDestination
+import com.songpad.core.model.export.ImportFileKind
 import com.songpad.core.model.export.ImportResult
 import com.songpad.core.model.export.SongPadImporter
+import com.songpad.core.model.export.StagedImportItem
 import com.songpad.core.model.id.IdGenerator
 import com.songpad.core.model.lyrics.SectionTag
+import com.songpad.core.model.midi.PianoNoteAnalyzer
 import com.songpad.core.model.note.NoteDraft
+import com.songpad.core.model.song.SongFilter
 import com.songpad.core.model.song.SongStatus
 import com.songpad.core.model.take.AudioFormat
 import com.songpad.core.model.take.CapturedAudio
@@ -27,12 +32,14 @@ import com.songpad.core.model.take.TakeFileStore
 import com.songpad.core.model.take.TakePaths
 import com.songpad.core.model.take.TakeType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.ShortBuffer
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.ZipFile
 import javax.inject.Inject
@@ -64,31 +71,316 @@ class SongPadImporterImpl @Inject constructor(
         mimeType: String?,
         targetSongId: String?,
         openStream: () -> InputStream?,
-    ): Result<ImportResult> = withContext(Dispatchers.IO) {
-        val tempFile = File(files.tmpDir(), "import-${ids.newId()}.tmp")
+    ): Result<ImportResult> {
+        val staged = stageImportStream(displayName, mimeType, openStream).getOrElse { return Result.failure(it) }
+        val destination = if (targetSongId != null) ImportDestination.ExistingSong(targetSongId) else ImportDestination.Unfiled
+        return commitStagedImport(staged, destination)
+    }
+
+    override suspend fun stageImportStream(
+        displayName: String,
+        mimeType: String?,
+        openStream: () -> InputStream?,
+    ): Result<StagedImportItem> = withContext(Dispatchers.IO) {
+        val stageId = ids.newId()
+        val rawTemp = File(files.tmpDir(), "import-stage-$stageId.tmp")
         try {
             val stream = openStream() ?: return@withContext domainFailure(DataError.Io("Could not open selected file."))
+            val digest = MessageDigest.getInstance("SHA-256")
             stream.use { input ->
-                tempFile.outputStream().buffered().use { out -> input.copyTo(out, 16 * 1024) }
+                rawTemp.outputStream().buffered().use { out ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        digest.update(buf, 0, n)
+                    }
+                }
             }
-            if (!tempFile.exists() || tempFile.length() == 0L) {
+            if (!rawTemp.exists() || rawTemp.length() == 0L) {
+                rawTemp.delete()
                 return@withContext domainFailure(DataError.InvalidInput("The selected file is empty."))
             }
 
-            val magic = readMagicBytes(tempFile, 12)
+            val contentHash = digest.digest().joinToString("") { "%02x".format(it) }
+            val magic = readMagicBytes(rawTemp, 12)
             val cleanName = displayName.substringAfterLast('/').substringAfterLast('\\').ifBlank { "Imported" }
             val ext = cleanName.substringAfterLast('.', "").lowercase(Locale.US)
 
             when {
-                isZipMagic(magic) -> importZipArchive(tempFile, cleanName, targetSongId)
-                isAudioMagicOrExtension(magic, ext, mimeType) -> importStandaloneAudio(tempFile, cleanName, ext, mimeType, magic, targetSongId)
-                else -> importStandaloneLyrics(tempFile, cleanName, targetSongId)
+                isZipMagic(magic) -> stageZipArchive(stageId, rawTemp, cleanName, mimeType, contentHash)
+                isMidiMagicOrExtension(magic, ext, mimeType) -> stageMidiFile(stageId, rawTemp, cleanName, mimeType, contentHash)
+                isAudioMagicOrExtension(magic, ext, mimeType) -> stageAudioFile(stageId, rawTemp, cleanName, ext, mimeType, magic, contentHash)
+                else -> stageLyricsFile(stageId, rawTemp, cleanName, mimeType, contentHash)
+            }
+        } catch (t: Throwable) {
+            rawTemp.delete()
+            domainFailure(DataError.Io(t.message ?: "Could not inspect file."))
+        }
+    }
+
+    override suspend fun commitStagedImport(
+        item: StagedImportItem,
+        destination: ImportDestination,
+    ): Result<ImportResult> = withContext(Dispatchers.IO) {
+        val stagedFile = File(item.stagedPath)
+        if (!stagedFile.exists() || stagedFile.length() == 0L) {
+            return@withContext domainFailure(DataError.Io("Staged import file is no longer available."))
+        }
+        try {
+            val targetSongId = when (destination) {
+                ImportDestination.Unfiled -> null
+                is ImportDestination.ExistingSong -> destination.songId
+                is ImportDestination.NewSong -> {
+                    if (item.kind == ImportFileKind.SONG_BUNDLE) {
+                        null
+                    } else {
+                        val name = uniqueSongName(destination.name.ifBlank { item.suggestedTitle.ifBlank { "Imported Song" } })
+                        songs.create(name).getOrThrow().id
+                    }
+                }
+            }
+            val cleanName = item.displayName.substringAfterLast('/').substringAfterLast('\\').ifBlank { "Imported" }
+            val ext = cleanName.substringAfterLast('.', "").lowercase(Locale.US)
+            val magic = readMagicBytes(stagedFile, 12)
+            when (item.kind) {
+                ImportFileKind.SONG_BUNDLE -> importZipArchive(stagedFile, cleanName, targetSongId)
+                ImportFileKind.MIDI -> importStandaloneMidi(stagedFile, cleanName, targetSongId)
+                ImportFileKind.AUDIO -> importStandaloneAudio(stagedFile, cleanName, ext, item.mimeType, magic, targetSongId)
+                ImportFileKind.LYRICS -> importStandaloneLyrics(stagedFile, cleanName, targetSongId)
             }
         } catch (t: Throwable) {
             domainFailure(DataError.Io(t.message ?: "Import failed."))
         } finally {
-            tempFile.delete()
+            stagedFile.delete()
         }
+    }
+
+    override fun discardStagedImport(item: StagedImportItem) {
+        runCatching { File(item.stagedPath).delete() }
+    }
+
+    private suspend fun stageZipArchive(
+        stageId: String,
+        rawTemp: File,
+        cleanName: String,
+        mimeType: String?,
+        contentHash: String,
+    ): Result<StagedImportItem> {
+        val stagedZip = File(files.tmpDir(), "import-stage-$stageId.zip")
+        if (!rawTemp.renameTo(stagedZip)) {
+            rawTemp.copyTo(stagedZip, overwrite = true)
+            rawTemp.delete()
+        }
+        return runCatching {
+            ZipFile(stagedZip).use { zip ->
+                val manifestEntry = zip.getEntry("song.json")
+                if (manifestEntry != null) {
+                    val manifestJson = zip.getInputStream(manifestEntry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val manifest = SongBundleManifest.json.decodeFromString(SongBundleManifest.serializer(), manifestJson)
+                    val songTitle = manifest.song.name.ifBlank { stripArchiveExtension(cleanName).ifBlank { "Imported Song" } }
+                    val dupWarning = if (songs.nameExists(songTitle)) {
+                        "A song named \"$songTitle\" already exists — importing will create a separate copy."
+                    } else null
+                    StagedImportItem(
+                        id = stageId,
+                        stagedPath = stagedZip.absolutePath,
+                        displayName = cleanName,
+                        mimeType = mimeType ?: AudioFormat.MIME_SONGPAD_PROJECT,
+                        kind = ImportFileKind.SONG_BUNDLE,
+                        byteSize = stagedZip.length(),
+                        contentHash = contentHash,
+                        suggestedTitle = songTitle,
+                        bundleSongName = songTitle,
+                        bundleTakeCount = manifest.takes.size,
+                        bundleSectionCount = manifest.sections.size,
+                        bundleNoteCount = manifest.notes.size,
+                        duplicateWarning = dupWarning,
+                    )
+                } else {
+                    val entries = zip.entries().asSequence().filter { !it.isDirectory }.toList()
+                    var audioCount = 0
+                    var txtCount = 0
+                    for (entry in entries) {
+                        val name = entry.name.substringAfterLast('/')
+                        if (name.startsWith(".")) continue
+                        val eExt = name.substringAfterLast('.', "").lowercase(Locale.US)
+                        if (eExt in AUDIO_EXTENSIONS || eExt in MIDI_EXTENSIONS) audioCount++
+                        else if (eExt == "txt") txtCount++
+                    }
+                    if (audioCount == 0 && txtCount == 0) {
+                        stagedZip.delete()
+                        return domainFailure(DataError.InvalidInput("No recognizable audio, MIDI, or lyrics found in this archive."))
+                    }
+                    val songTitle = stripArchiveExtension(cleanName).ifBlank { "Imported Song" }
+                    val dupWarning = if (songs.nameExists(songTitle)) {
+                        "A song named \"$songTitle\" already exists — importing will create a separate copy."
+                    } else null
+                    StagedImportItem(
+                        id = stageId,
+                        stagedPath = stagedZip.absolutePath,
+                        displayName = cleanName,
+                        mimeType = mimeType ?: "application/zip",
+                        kind = ImportFileKind.SONG_BUNDLE,
+                        byteSize = stagedZip.length(),
+                        contentHash = contentHash,
+                        suggestedTitle = songTitle,
+                        bundleSongName = songTitle,
+                        bundleTakeCount = audioCount,
+                        bundleSectionCount = txtCount,
+                        duplicateWarning = dupWarning,
+                    )
+                }
+            }
+        }.onFailure { stagedZip.delete() }
+    }
+
+    private suspend fun stageAudioFile(
+        stageId: String,
+        rawTemp: File,
+        cleanName: String,
+        ext: String,
+        mimeType: String?,
+        magic: ByteArray,
+        contentHash: String,
+    ): Result<StagedImportItem> {
+        val resolvedExt = resolveAudioExtension(ext, mimeType, magic)
+        val stagedAudio = File(files.tmpDir(), "import-stage-$stageId.$resolvedExt")
+        if (!rawTemp.renameTo(stagedAudio)) {
+            rawTemp.copyTo(stagedAudio, overwrite = true)
+            rawTemp.delete()
+        }
+        val (_, storedMime) = storedPathAndMimeFor(stageId, resolvedExt)
+        val durationMs = probeDurationMs(stagedAudio, storedMime).coerceAtLeast(1_000L)
+        val baseTitle = cleanName.substringBeforeLast('.').replace('_', ' ').trim().ifBlank { "Imported Audio" }
+        val duplicateWarning = detectDuplicateTakeWarning(baseTitle, stagedAudio.length(), durationMs)
+        return Result.success(
+            StagedImportItem(
+                id = stageId,
+                stagedPath = stagedAudio.absolutePath,
+                displayName = cleanName,
+                mimeType = storedMime,
+                kind = ImportFileKind.AUDIO,
+                byteSize = stagedAudio.length(),
+                contentHash = contentHash,
+                durationMs = durationMs,
+                suggestedTitle = baseTitle,
+                duplicateWarning = duplicateWarning,
+            ),
+        )
+    }
+
+    private suspend fun stageMidiFile(
+        stageId: String,
+        rawTemp: File,
+        cleanName: String,
+        mimeType: String?,
+        contentHash: String,
+    ): Result<StagedImportItem> {
+        val stagedMidi = File(files.tmpDir(), "import-stage-$stageId.mid")
+        if (!rawTemp.renameTo(stagedMidi)) {
+            rawTemp.copyTo(stagedMidi, overwrite = true)
+            rawTemp.delete()
+        }
+        val bytes = stagedMidi.readBytes()
+        val events = runCatching { PianoNoteAnalyzer.readSmfBytes(bytes) }.getOrDefault(emptyList())
+        val timeline = PianoNoteAnalyzer.analyzeEvents(events)
+        val maxEndMs = timeline.notes.maxOfOrNull { it.endMs } ?: 4_000L
+        val durationMs = maxEndMs.coerceIn(1_000L, 600_000L)
+        val baseTitle = cleanName.substringBeforeLast('.').replace('_', ' ').trim().ifBlank { "Imported MIDI" }
+        val duplicateWarning = detectDuplicateTakeWarning(baseTitle, stagedMidi.length(), durationMs, isMidi = true)
+        return Result.success(
+            StagedImportItem(
+                id = stageId,
+                stagedPath = stagedMidi.absolutePath,
+                displayName = cleanName,
+                mimeType = mimeType ?: AudioFormat.MIME_MIDI,
+                kind = ImportFileKind.MIDI,
+                byteSize = stagedMidi.length(),
+                contentHash = contentHash,
+                durationMs = durationMs,
+                suggestedTitle = baseTitle,
+                midiNoteCount = timeline.notes.size,
+                duplicateWarning = duplicateWarning,
+            ),
+        )
+    }
+
+    private suspend fun stageLyricsFile(
+        stageId: String,
+        rawTemp: File,
+        cleanName: String,
+        mimeType: String?,
+        contentHash: String,
+    ): Result<StagedImportItem> {
+        val bytes = rawTemp.readBytes()
+        // Guard against binary files with unknown extensions being treated as lyrics
+        val sampleLen = bytes.size.coerceAtMost(2048)
+        var nonTextCount = 0
+        for (i in 0 until sampleLen) {
+            val b = bytes[i].toInt() and 0xFF
+            if (b == 0 || (b < 0x09) || (b in 0x0E..0x1F)) nonTextCount++
+        }
+        if (sampleLen > 0 && nonTextCount * 5 > sampleLen) {
+            rawTemp.delete()
+            return domainFailure(DataError.InvalidInput("Unsupported file format. SongPad imports .songpad/.zip bundles, audio, MIDI, and text lyrics."))
+        }
+        val text = String(bytes, Charsets.UTF_8)
+        if (text.isBlank()) {
+            rawTemp.delete()
+            return domainFailure(DataError.InvalidInput("The text file is empty."))
+        }
+        val stagedTxt = File(files.tmpDir(), "import-stage-$stageId.txt")
+        if (!rawTemp.renameTo(stagedTxt)) {
+            rawTemp.copyTo(stagedTxt, overwrite = true)
+            rawTemp.delete()
+        }
+        val parsed = parsePlainTextLyrics(text.substringBefore("\n--- Notes ---\n"))
+        val snippet = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(2).joinToString(" · ").take(120)
+        val docTitle = cleanName.substringBeforeLast('.').removeSuffix("_Lyrics").replace('_', ' ').trim().ifBlank { "Imported Lyrics" }
+        return Result.success(
+            StagedImportItem(
+                id = stageId,
+                stagedPath = stagedTxt.absolutePath,
+                displayName = cleanName,
+                mimeType = mimeType ?: "text/plain",
+                kind = ImportFileKind.LYRICS,
+                byteSize = stagedTxt.length(),
+                contentHash = contentHash,
+                suggestedTitle = docTitle,
+                bundleSectionCount = parsed.size.coerceAtLeast(1),
+                lyricsPreviewSnippet = snippet,
+            ),
+        )
+    }
+
+    private suspend fun detectDuplicateTakeWarning(
+        takeName: String,
+        byteSize: Long,
+        durationMs: Long,
+        isMidi: Boolean = false,
+    ): String? {
+        val unassigned = runCatching { takes.observeUnassigned().first() }.getOrDefault(emptyList())
+        val matchInUnassigned = unassigned.firstOrNull { existing ->
+            val sameSize = if (isMidi) existing.midi?.byteSize == byteSize else existing.audio?.byteSize == byteSize
+            sameSize || (existing.name.equals(takeName, ignoreCase = true) && abs(existing.durationMs - durationMs) <= 1_500L)
+        }
+        if (matchInUnassigned != null) {
+            return "Similar take \"${matchInUnassigned.name}\" is already in your Library."
+        }
+        val allSongs = runCatching { songs.observeSongs(SongFilter.ALL).first() }.getOrDefault(emptyList())
+        for (song in allSongs) {
+            val songTakes = runCatching { takes.observeForSong(song.id).first() }.getOrDefault(emptyList())
+            val match = songTakes.firstOrNull { existing ->
+                val sameSize = if (isMidi) existing.midi?.byteSize == byteSize else existing.audio?.byteSize == byteSize
+                sameSize || (existing.name.equals(takeName, ignoreCase = true) && abs(existing.durationMs - durationMs) <= 1_500L)
+            }
+            if (match != null) {
+                return "Similar take \"${match.name}\" already exists in \"${song.name}\"."
+            }
+        }
+        return null
     }
 
     private suspend fun importZipArchive(
@@ -130,6 +422,15 @@ class SongPadImporterImpl @Inject constructor(
                         zip.getInputStream(entry).use { input -> staged.outputStream().use { input.copyTo(it) } }
                         val magic = readMagicBytes(staged, 12)
                         val res = importStandaloneAudio(staged, entryName, ext, null, magic, destSong.id)
+                        if (res.isSuccess) takeCount++
+                    } finally {
+                        staged.delete()
+                    }
+                } else if (ext in MIDI_EXTENSIONS) {
+                    val staged = File(files.tmpDir(), "zip-midi-${ids.newId()}.mid")
+                    try {
+                        zip.getInputStream(entry).use { input -> staged.outputStream().use { input.copyTo(it) } }
+                        val res = importStandaloneMidi(staged, entryName, destSong.id)
                         if (res.isSuccess) takeCount++
                     } finally {
                         staged.delete()
@@ -380,6 +681,120 @@ class SongPadImporterImpl @Inject constructor(
         )
     }
 
+    private suspend fun importStandaloneMidi(
+        tempFile: File,
+        displayName: String,
+        targetSongId: String?,
+    ): Result<ImportResult> {
+        val newTakeId = ids.newId()
+        files.takeDir(newTakeId)
+
+        val midiRel = TakePaths.midi(newTakeId)
+        val midiDst = files.file(midiRel)
+        midiDst.parentFile?.mkdirs()
+        tempFile.copyTo(midiDst, overwrite = true)
+
+        val midiBytes = midiDst.readBytes()
+        val events = runCatching { PianoNoteAnalyzer.readSmfBytes(midiBytes) }.getOrDefault(emptyList())
+        val timeline = PianoNoteAnalyzer.analyzeEvents(events)
+        val durationMs = (timeline.notes.maxOfOrNull { it.endMs } ?: 4_000L).coerceIn(1_000L, 600_000L)
+
+        // Generate a lightweight silent 8 kHz 16-bit mono WAV so ExoPlayer & the synchronized Piano Playback Dock can play through the timeline.
+        val wavRel = TakePaths.wav(newTakeId)
+        val wavDst = files.file(wavRel)
+        writeSilentWav(wavDst, durationMs, sampleRate = 8_000)
+
+        // Build waveform peaks reflecting MIDI note density so the take ribbon shows visual activity.
+        val peaksRel = TakePaths.peaks(newTakeId)
+        val peaksFile = files.file(peaksRel)
+        val reducer = PeakReducer(onAmplitude = {})
+        val totalSamples = ((durationMs * 1_000L) / 1_000L).toInt().coerceIn(4_000, 96_000)
+        val synthetic = ShortArray(totalSamples)
+        if (timeline.notes.isNotEmpty()) {
+            for (n in timeline.notes) {
+                val startIdx = ((n.startMs * totalSamples) / durationMs).toInt().coerceIn(0, totalSamples - 1)
+                val endIdx = ((n.endMs * totalSamples) / durationMs).toInt().coerceIn(startIdx, totalSamples - 1)
+                val amp = ((n.velocity.coerceIn(24, 127) * 180)).coerceAtMost(24_000).toShort()
+                for (k in startIdx..endIdx) {
+                    if (abs(synthetic[k].toInt()) < amp.toInt()) synthetic[k] = amp
+                }
+            }
+        }
+        reducer.consume(ShortBuffer.wrap(synthetic), synthetic.size)
+        reducer.writePeaksFile(peaksFile)
+
+        val baseName = displayName.substringBeforeLast('.').replace('_', ' ').trim().ifBlank {
+            takes.nextDefaultName(TakeType.PIANO)
+        }
+        val validSongId = targetSongId?.takeIf { songs.getSong(it) != null }
+        val midiAsset = MidiAsset(
+            id = ids.newId(),
+            takeId = newTakeId,
+            relativePath = midiRel,
+            ppq = 480,
+            byteSize = midiDst.length(),
+            eventCount = events.size.coerceAtLeast(1),
+        )
+        val draft = TakeDraft(
+            takeId = newTakeId,
+            name = baseName,
+            type = TakeType.PIANO,
+            songId = validSongId,
+            newSongName = null,
+            audio = CapturedAudio(
+                takeId = newTakeId,
+                relativePath = wavRel,
+                frames = (durationMs * AudioFormat.SAMPLE_RATE / 1000L).coerceAtLeast(1L),
+                byteSize = wavDst.length(),
+                peaksPath = peaksRel,
+            ),
+            midi = midiAsset,
+            qualityMode = QualityMode.LOSSLESS,
+        )
+        takes.commit(draft).getOrThrow()
+        takes.markTranscoded(newTakeId, wavRel, AudioFormat.MIME_WAV, wavDst.length()).getOrThrow()
+
+        return Result.success(
+            ImportResult.TakeImported(
+                takeId = newTakeId,
+                takeName = baseName,
+                songId = validSongId,
+                durationMs = durationMs,
+                isMidi = true,
+            ),
+        )
+    }
+
+    private fun writeSilentWav(file: File, durationMs: Long, sampleRate: Int = 8_000) {
+        val numSamples = ((durationMs * sampleRate) / 1000L).coerceAtLeast(sampleRate.toLong()).toInt()
+        val dataSize = numSamples * 2
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray(Charsets.US_ASCII))
+            putInt(36 + dataSize)
+            put("WAVE".toByteArray(Charsets.US_ASCII))
+            put("fmt ".toByteArray(Charsets.US_ASCII))
+            putInt(16) // PCM chunk size
+            putShort(1) // PCM format
+            putShort(1) // Mono
+            putInt(sampleRate)
+            putInt(sampleRate * 2) // byte rate
+            putShort(2) // block align
+            putShort(16) // bits per sample
+            put("data".toByteArray(Charsets.US_ASCII))
+            putInt(dataSize)
+        }.array()
+        file.outputStream().buffered(16 * 1024).use { out ->
+            out.write(header)
+            val zeros = ByteArray(8 * 1024)
+            var remaining = dataSize
+            while (remaining > 0) {
+                val chunk = remaining.coerceAtMost(zeros.size)
+                out.write(zeros, 0, chunk)
+                remaining -= chunk
+            }
+        }
+    }
+
     private suspend fun importStandaloneLyrics(
         tempFile: File,
         displayName: String,
@@ -549,6 +964,7 @@ class SongPadImporterImpl @Inject constructor(
 
     companion object {
         private val AUDIO_EXTENSIONS = setOf("m4a", "flac", "wav", "mp3", "aac", "ogg", "pcm")
+        private val MIDI_EXTENSIONS = setOf("mid", "midi")
         private val HEADER_REGEX = Regex("^\\[(.+)]$|^---\\s*(.+)\\s*---$")
 
         fun isZipMagic(magic: ByteArray): Boolean =
@@ -556,6 +972,21 @@ class SongPadImporterImpl @Inject constructor(
                 magic[0] == 'P'.code.toByte() &&
                 magic[1] == 'K'.code.toByte() &&
                 ((magic[2] == 3.toByte() && magic[3] == 4.toByte()) || (magic[2] == 5.toByte() && magic[3] == 6.toByte()))
+
+        fun isMidiMagicOrExtension(magic: ByteArray, ext: String, mimeType: String?): Boolean {
+            if (ext in MIDI_EXTENSIONS) return true
+            if (mimeType.equals("audio/midi", ignoreCase = true) ||
+                mimeType.equals("audio/x-midi", ignoreCase = true) ||
+                mimeType.equals("audio/sp-midi", ignoreCase = true)
+            ) return true
+            if (magic.size >= 4 &&
+                magic[0] == 'M'.code.toByte() &&
+                magic[1] == 'T'.code.toByte() &&
+                magic[2] == 'h'.code.toByte() &&
+                magic[3] == 'd'.code.toByte()
+            ) return true
+            return false
+        }
 
         fun isAudioMagicOrExtension(magic: ByteArray, ext: String, mimeType: String?): Boolean {
             if (ext in AUDIO_EXTENSIONS) return true

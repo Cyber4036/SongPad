@@ -2,6 +2,7 @@ package com.songpad.feature.search
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.songpad.core.ui.components.IconAction
+import com.songpad.core.ui.theme.rememberIsCompactLandscape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -50,6 +57,7 @@ fun SearchScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val c = SongPadTheme.colors
+    val isCompactLandscape = rememberIsCompactLandscape()
     val focus = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
@@ -58,15 +66,40 @@ fun SearchScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        SongPadTopBar(title = if (songId == null) "Search" else "Search in song", onBack = onBack)
-        PillSearchBar(
-            query = query,
-            onQueryChange = viewModel::setQuery,
-            placeholder = "Lyrics, notes, takes, songs…",
-            focusRequester = focus,
-            onSearchAction = { keyboardController?.hide() },
-            modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs),
-        )
+        if (isCompactLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.screen, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconAction(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Back",
+                    onClick = onBack,
+                    outlined = true,
+                )
+                PillSearchBar(
+                    query = query,
+                    onQueryChange = viewModel::setQuery,
+                    placeholder = if (songId == null) "Lyrics, notes, takes, songs…" else "Search in song…",
+                    focusRequester = focus,
+                    onSearchAction = { keyboardController?.hide() },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            SongPadTopBar(title = if (songId == null) "Search" else "Search in song", onBack = onBack)
+            PillSearchBar(
+                query = query,
+                onQueryChange = viewModel::setQuery,
+                placeholder = "Lyrics, notes, takes, songs…",
+                focusRequester = focus,
+                onSearchAction = { keyboardController?.hide() },
+                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs),
+            )
+        }
         when (val s = state) {
             is SearchState.Idle -> if (s.query.isEmpty()) EmptyState(SongPadIcons.Lyrics, "Search everything", "Words in lyrics, notes, take names and song names. Diacritics and case don't matter.")
             is SearchState.Searching -> Text("Searching…", Modifier.padding(Spacing.screen), color = c.textSecondary)

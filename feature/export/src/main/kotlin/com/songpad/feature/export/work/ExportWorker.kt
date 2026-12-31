@@ -52,8 +52,13 @@ class ExportWorker @AssistedInject constructor(
             mode = ExportMode.valueOf(inputData.getString(KEY_MODE) ?: ExportMode.EVERYTHING.name),
             audioFormat = ExportAudioFormat.valueOf(inputData.getString(KEY_FORMAT) ?: ExportAudioFormat.STORED.name),
             takeId = inputData.getString(KEY_TAKE_ID)?.takeIf { it.isNotBlank() },
+            bundleFormat = runCatching {
+                com.songpad.core.model.export.BundleContainerFormat.valueOf(
+                    inputData.getString(KEY_BUNDLE_FORMAT) ?: com.songpad.core.model.export.BundleContainerFormat.SONGPAD.name,
+                )
+            }.getOrDefault(com.songpad.core.model.export.BundleContainerFormat.SONGPAD),
         )
-        if (request.mode != ExportMode.LYRICS_ONLY) {
+        if (request.mode != ExportMode.LYRICS_ONLY && request.mode != ExportMode.MIDI_ONLY) {
             encoders.availability(request.audioFormat)?.let { return fail(it) }
         }
         val detail = songs.observeSong(songId).first() ?: return fail(ExportError.Io("song not found"))
@@ -66,18 +71,23 @@ class ExportWorker @AssistedInject constructor(
         val now = clock.nowMillis()
         val staging = File(files.tmpDir(), "export-$id").also { it.mkdirs() }
         val isDirectLyrics = request.mode == ExportMode.LYRICS_ONLY
-        val isDirectSingleAudio = !isDirectLyrics &&
+        val isDirectSingleMidi = request.mode == ExportMode.MIDI_ONLY && plan.takes.size == 1 && plan.takes[0].take.midi != null
+        val isDirectSingleAudio = !isDirectLyrics && request.mode != ExportMode.MIDI_ONLY &&
             (request.takeId != null || (request.mode == ExportMode.AUDIO_TAKES && plan.takes.size == 1 && plan.takes[0].midiEntryPath == null)) &&
             plan.takes.size == 1
 
         val (outputFileName, outputMime) = when {
             isDirectLyrics -> SongBundleWriter.lyricsFileName(detail.song.name) to "text/plain"
+            isDirectSingleMidi -> {
+                val single = plan.takes[0]
+                SongBundleWriter.singleTakeFileName(detail.song.name, single.take.name, "mid") to com.songpad.core.model.take.AudioFormat.MIME_MIDI
+            }
             isDirectSingleAudio -> {
                 val single = plan.takes[0]
                 val ext = ExportPlanner.extensionFor(request.audioFormat, single.source)
                 SongBundleWriter.singleTakeFileName(detail.song.name, single.take.name, ext) to ExportPlanner.mimeTypeForExtension(ext)
             }
-            else -> SongBundleWriter.bundleFileName(detail.song.name, now) to "application/zip"
+            else -> SongBundleWriter.bundleFileName(detail.song.name, now, request.bundleFormat.extension) to request.bundleFormat.mimeType
         }
 
         val outputFile = File(files.tmpDir(), outputFileName)
@@ -91,6 +101,17 @@ class ExportWorker @AssistedInject constructor(
                             progress.value = 0.2f to outputFileName
                             val textContent = planner.standaloneLyricsDocumentText(plan)
                             outputFile.writeText(textContent, Charsets.UTF_8)
+                            progress.value = 1f to outputFileName
+                        }
+                        isDirectSingleMidi -> {
+                            val midi = plan.takes[0].take.midi!!
+                            val srcFile = files.file(midi.relativePath)
+                            progress.value = 0.25f to outputFileName
+                            srcFile.inputStream().use { input ->
+                                outputFile.outputStream().buffered(SongBundleWriter.BUFFER).use { out ->
+                                    input.copyTo(out, SongBundleWriter.BUFFER)
+                                }
+                            }
                             progress.value = 1f to outputFileName
                         }
                         isDirectSingleAudio -> {
@@ -140,6 +161,15 @@ class ExportWorker @AssistedInject constructor(
     }
 
     private fun buildEntries(plan: ExportPlanner.Plan, planner: ExportPlanner, staging: File, now: Long): List<SongBundleWriter.Entry> = buildList {
+        if (plan.request.mode == ExportMode.MIDI_ONLY) {
+            plan.takes.forEach { p ->
+                val midi = p.take.midi
+                if (p.midiEntryPath != null && midi != null) {
+                    add(SongBundleWriter.Entry.FromFile(p.midiEntryPath, files.file(midi.relativePath), stored = true))
+                }
+            }
+            return@buildList
+        }
         add(SongBundleWriter.Entry.Text("song.json", SongBundleManifest.json.encodeToString(SongBundleManifest.serializer(), planner.manifest(plan, now, GENERATOR))))
         if (plan.includeText) {
             add(SongBundleWriter.Entry.Text("lyrics.txt", planner.lyricsText(plan)))
@@ -169,6 +199,7 @@ class ExportWorker @AssistedInject constructor(
         const val KEY_MODE = "mode"
         const val KEY_FORMAT = "format"
         const val KEY_TAKE_ID = "take_id"
+        const val KEY_BUNDLE_FORMAT = "bundle_format"
         const val KEY_PROGRESS = "progress"
         const val KEY_ITEM = "item"
         const val KEY_PATH = "path"
@@ -186,6 +217,7 @@ class ExportWorker @AssistedInject constructor(
             KEY_MODE to request.mode.name,
             KEY_FORMAT to request.audioFormat.name,
             KEY_TAKE_ID to request.takeId,
+            KEY_BUNDLE_FORMAT to request.bundleFormat.name,
         )
     }
 }

@@ -20,6 +20,8 @@ object AudioFormat {
     const val MIME_FLAC = "audio/flac"
     const val MIME_WAV = "audio/wav"
     const val MIME_MP3 = "audio/mpeg"
+    const val MIME_MIDI = "audio/midi"
+    const val MIME_SONGPAD_PROJECT = "application/vnd.songpad.project"
 
     const val STANDARD_AAC_BITRATE = 128_000
     const val EXPORT_MP3_BITRATE_KBPS = 192

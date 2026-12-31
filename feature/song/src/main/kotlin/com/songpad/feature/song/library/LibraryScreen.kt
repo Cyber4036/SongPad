@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
@@ -126,8 +127,10 @@ import com.songpad.core.ui.components.EmptyState
 import com.songpad.core.ui.components.ExpandableSearchBar
 import com.songpad.core.ui.components.FilterPill
 import com.songpad.core.ui.components.HeaderActionCluster
+import com.songpad.core.ui.components.IconAction
 import com.songpad.core.ui.components.ImportBottomSheet
 import com.songpad.core.ui.components.InlineDisclosure
+import com.songpad.core.ui.components.PillSearchBar
 import com.songpad.core.ui.components.PrimaryButton
 import com.songpad.core.ui.components.RecordButton
 import com.songpad.core.ui.components.RibbonPlayer
@@ -149,6 +152,8 @@ import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadFonts
 import com.songpad.core.ui.theme.SongPadTheme
 import com.songpad.core.ui.theme.Spacing
+import com.songpad.core.ui.theme.rememberIsCompactLandscape
+import com.songpad.core.ui.theme.rememberIsImeVisible
 import com.songpad.feature.song.detail.BatchTakeSelectionBottomBar
 import com.songpad.feature.song.detail.NowPlaying
 import com.songpad.feature.song.detail.PianoPlaybackDock
@@ -182,7 +187,12 @@ fun LibraryScreen(
 
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val isSearchActive = searchExpanded || query.isNotEmpty()
-    val shouldShowBottomDock = !state.isTakeSelectionMode && state.nowPlaying == null
+    val isCompactLandscape = rememberIsCompactLandscape()
+    val isImeVisible = rememberIsImeVisible()
+    // In landscape, the vertical action pill sits on the right side and never competes with the
+    // bottom player, so keep it steady during playback instead of shifting the layout around.
+    val shouldShowBottomDock = !state.isTakeSelectionMode && !isSearchActive && !isImeVisible &&
+        (isCompactLandscape || state.nowPlaying == null)
     // Preserve the last NowPlaying so the playback bar smoothly animates out when dismissed.
     var lastNowPlaying by remember { mutableStateOf<NowPlaying?>(null) }
     if (state.nowPlaying != null) {
@@ -224,32 +234,82 @@ fun LibraryScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // Clean header without "Caught so far" kicker line
-            LibraryHeader(
-                hasUnreadReminders = hasUnreadReminders,
-                searchActive = isSearchActive,
-                onSearchClick = {
-                    if (isSearchActive) {
+            if (isCompactLandscape) {
+                if (isSearchActive) {
+                    // Single-row 48dp Search Header in landscape so results stay visible above keyboard
+                    val searchFocus = remember { FocusRequester() }
+                    LaunchedEffect(isSearchActive) {
+                        runCatching { searchFocus.requestFocus() }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.screen, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconAction(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Close search",
+                            onClick = {
+                                searchExpanded = false
+                                viewModel.setSearchQuery("")
+                            },
+                            outlined = true,
+                        )
+                        PillSearchBar(
+                            query = query,
+                            onQueryChange = viewModel::setSearchQuery,
+                            placeholder = "Search songs, lyrics, notes",
+                            focusRequester = searchFocus,
+                            onDismiss = {
+                                searchExpanded = false
+                                viewModel.setSearchQuery("")
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    // Merged Single-Row Header + Inline Filter Pills in landscape (saves ~56dp!)
+                    CompactLandscapeLibraryHeader(
+                        hasUnreadReminders = hasUnreadReminders,
+                        selectedFilter = state.filter,
+                        sortOrder = state.sortOrder,
+                        onOpenSort = viewModel::openSortSheet,
+                        onSelectFilter = viewModel::setFilter,
+                        onSearchClick = { searchExpanded = true },
+                        onOpenReminders = onOpenReminders,
+                        onOpenSettings = onOpenSettings,
+                    )
+                }
+            } else {
+                // Clean header without "Caught so far" kicker line
+                LibraryHeader(
+                    hasUnreadReminders = hasUnreadReminders,
+                    searchActive = isSearchActive,
+                    onSearchClick = {
+                        if (isSearchActive) {
+                            searchExpanded = false
+                            viewModel.setSearchQuery("")
+                        } else {
+                            searchExpanded = true
+                        }
+                    },
+                    onOpenReminders = onOpenReminders,
+                    onOpenSettings = onOpenSettings,
+                )
+
+                ExpandableSearchBar(
+                    expanded = isSearchActive,
+                    query = query,
+                    onQueryChange = viewModel::setSearchQuery,
+                    onCollapse = {
                         searchExpanded = false
                         viewModel.setSearchQuery("")
-                    } else {
-                        searchExpanded = true
-                    }
-                },
-                onOpenReminders = onOpenReminders,
-                onOpenSettings = onOpenSettings,
-            )
-
-            ExpandableSearchBar(
-                expanded = isSearchActive,
-                query = query,
-                onQueryChange = viewModel::setSearchQuery,
-                onCollapse = {
-                    searchExpanded = false
-                    viewModel.setSearchQuery("")
-                },
-                placeholder = "Search songs, lyrics, notes",
-            )
+                    },
+                    placeholder = "Search songs, lyrics, notes",
+                )
+            }
 
             Box(
                 modifier = Modifier
@@ -270,12 +330,14 @@ fun LibraryScreen(
                         )
                     } else {
                         RecoveryBanner(recovery, viewModel)
-                        LibraryFilterSortRow(
-                            selectedFilter = state.filter,
-                            sortOrder = state.sortOrder,
-                            onOpenSort = viewModel::openSortSheet,
-                            onSelectFilter = viewModel::setFilter,
-                        )
+                        if (!isCompactLandscape) {
+                            LibraryFilterSortRow(
+                                selectedFilter = state.filter,
+                                sortOrder = state.sortOrder,
+                                onOpenSort = viewModel::openSortSheet,
+                                onSelectFilter = viewModel::setFilter,
+                            )
+                        }
                         (state.disclosure as? QualityDisclosureState.FirstSaveDisclosure)?.let {
                             InlineDisclosure(
                                 text = "Recording in Standard quality. Lossless uses about 3× the space and applies to new recordings only.",
@@ -363,24 +425,26 @@ fun LibraryScreen(
                                 .padding(end = 18.dp, bottom = 2.dp),
                             contentAlignment = Alignment.CenterEnd,
                         ) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = showPlaybackOverlay,
-                                enter = scaleIn(
-                                    initialScale = 0.78f,
-                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
-                                exit = scaleOut(
-                                    targetScale = 0.78f,
-                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
-                            ) {
-                                RecordButton(
-                                    isRecording = false,
-                                    onClick = onRecord,
-                                    size = 56.dp,
-                                    haloWidth = 4.dp,
-                                    modifier = Modifier.testTag("playback_quick_record_fab"),
-                                )
+                            if (!isCompactLandscape) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = showPlaybackOverlay,
+                                    enter = scaleIn(
+                                        initialScale = 0.78f,
+                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                    ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                                    exit = scaleOut(
+                                        targetScale = 0.78f,
+                                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
+                                ) {
+                                    RecordButton(
+                                        isRecording = false,
+                                        onClick = onRecord,
+                                        size = 56.dp,
+                                        haloWidth = 4.dp,
+                                        modifier = Modifier.testTag("playback_quick_record_fab"),
+                                    )
+                                }
                             }
                         }
 
@@ -1251,6 +1315,85 @@ private fun RecoveryBanner(state: AudioRecoveryManager.RecoveryState, vm: Librar
 }
 
 @Composable
+private fun CompactLandscapeLibraryHeader(
+    hasUnreadReminders: Boolean,
+    selectedFilter: LibraryFilter,
+    sortOrder: LibrarySortOrder,
+    onOpenSort: () -> Unit,
+    onSelectFilter: (LibraryFilter) -> Unit,
+    onSearchClick: () -> Unit,
+    onOpenReminders: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val c = SongPadTheme.colors
+    val isCustomSort = sortOrder != LibrarySortOrder.LAST_UPDATED
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.screen, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SongPadBrandTile(
+            size = 32.dp,
+            modifier = Modifier.testTag("library_brand_badge"),
+        )
+        Text(
+            text = "Songs",
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontFamily = SongPadFonts.heading,
+                fontSize = 20.sp,
+                lineHeight = 24.sp,
+            ),
+            color = c.text,
+            maxLines = 1,
+        )
+        // Inline Sort + Scrollable Filter Pills
+        Surface(
+            onClick = onOpenSort,
+            shape = CircleShape,
+            color = if (isCustomSort) c.accentSoft else Color.Transparent,
+            contentColor = if (isCustomSort) c.accent else c.text.copy(alpha = 0.78f),
+            border = BorderStroke(1.dp, if (isCustomSort) c.accent.copy(alpha = 0.45f) else c.divider),
+            modifier = Modifier
+                .size(30.dp)
+                .testTag("library_sort_button"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.SwapVert,
+                    contentDescription = "Sort songs (${sortOrder.label})",
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LibraryFilter.entries.forEach { f ->
+                FilterPill(
+                    text = f.label(),
+                    selected = selectedFilter == f,
+                    onClick = { onSelectFilter(f) },
+                    modifier = Modifier.testTag("library_filter_${f.name}"),
+                )
+            }
+        }
+        HeaderActionCluster(
+            onSearchClick = onSearchClick,
+            onRemindersClick = onOpenReminders,
+            onSettingsClick = onOpenSettings,
+            hasUnreadReminders = hasUnreadReminders,
+            searchActive = false,
+        )
+    }
+}
+
+@Composable
 private fun LibraryHeader(
     hasUnreadReminders: Boolean,
     searchActive: Boolean,
@@ -1490,11 +1633,12 @@ private fun SongList(
     modifier: Modifier,
 ) {
     val c = SongPadTheme.colors
+    val isCompactLandscape = rememberIsCompactLandscape()
     val allUnfiledSelected = unassigned.isNotEmpty() && unassigned.all { it.id in selectedTakeIds }
     val targetBottomPadding = when {
         isTakeSelectionMode -> 16.dp
-        nowPlaying != null -> 168.dp
-        else -> 112.dp
+        nowPlaying != null -> if (isCompactLandscape) 82.dp else 168.dp
+        else -> if (isCompactLandscape) 20.dp else 112.dp
     }
     val bottomPadding by animateDpAsState(
         targetValue = targetBottomPadding,
@@ -1505,7 +1649,7 @@ private fun SongList(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
             start = Spacing.screen,
-            end = Spacing.screen,
+            end = if (isCompactLandscape) 8.dp else Spacing.screen,
             top = 4.dp,
             bottom = bottomPadding,
         ),

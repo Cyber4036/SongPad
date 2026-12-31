@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import com.songpad.core.ui.theme.rememberIsCompactLandscape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,6 +87,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenNudges: () -> Unit,
     onOpenSong: (String) -> Unit = {},
+    onOpenUnifiedImport: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -122,7 +125,7 @@ fun SettingsScreen(
         onRefreshStorage = viewModel::refreshStorage,
         onSetNudgesEnabled = viewModel::setNudgesEnabled,
         onOpenReminders = onOpenNudges,
-        onOpenImportSheet = viewModel::openImportSheet,
+        onOpenImportSheet = { onOpenUnifiedImport?.invoke() ?: viewModel.openImportSheet() },
         onOpenLicenses = { viewModel.setShowLicenses(true) },
     )
 
@@ -179,6 +182,7 @@ internal fun SettingsContent(
     onOpenLicenses: () -> Unit,
 ) {
     val c = SongPadTheme.colors
+    val isCompactLandscape = rememberIsCompactLandscape()
     val themePref = ThemePreference.fromStorageValue(state.themeVariant)
     val isMelodyFamily = themePref.personality == ThemeVariant.Personality.MELODY_STUDIO
     val modeLabel = themePref.mode.displayName
@@ -209,8 +213,13 @@ internal fun SettingsContent(
             centeredTitle = true,
         )
 
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         Column(
             modifier = Modifier
+                .then(if (isCompactLandscape) Modifier.widthIn(max = 640.dp) else Modifier)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
         ) {
@@ -374,7 +383,7 @@ internal fun SettingsContent(
             SettingsSectionLabel("Backup & export")
             SettingsGroupCard {
                 SettingRow(
-                    title = "Import songs, takes or lyrics",
+                    title = "Import projects, audio, MIDI or lyrics",
                     leadingIcon = Icons.Outlined.FileOpen,
                     onClick = onOpenImportSheet,
                     showChevron = true,
@@ -384,7 +393,7 @@ internal fun SettingsContent(
                     leadingIcon = Icons.Outlined.Folder,
                     showTopDivider = true,
                     onClick = null,
-                    trailingValue = ".zip · .txt · audio",
+                    trailingValue = ".songpad · .zip · .mid · audio",
                 )
             }
             SettingsHelperCaption("Per-song and per-take export stays inside each song's options sheet.")
@@ -448,6 +457,7 @@ internal fun SettingsContent(
             SettingsHelperCaption("Audio never leaves your device. No accounts, no analytics, no network.")
 
             Spacer(Modifier.height(Spacing.xxxl))
+        }
         }
     }
 }

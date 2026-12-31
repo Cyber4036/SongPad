@@ -69,6 +69,7 @@ import com.songpad.core.ui.icons.SongPadIcons
 import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadFonts
 import com.songpad.core.ui.theme.SongPadTheme
+import com.songpad.core.ui.theme.rememberIsCompactLandscape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -108,6 +109,7 @@ fun PianoPlaybackDock(
     onStopAudition: (() -> Unit)? = null,
 ) {
     val c = SongPadTheme.colors
+    val isCompactLandscape = rememberIsCompactLandscape()
     val scope = rememberCoroutineScope()
     var isMinimized by remember { mutableStateOf(true) }
     var auditionMidi by remember { mutableStateOf<Int?>(null) }
@@ -142,7 +144,7 @@ fun PianoPlaybackDock(
 
     val positionLabel = "${DurationFormat.mmss(positionMs)} / ${DurationFormat.mmss(durationMs)}"
 
-    val shape = RoundedCornerShape(if (isMinimized) 26.dp else 24.dp)
+    val shape = RoundedCornerShape(if (isMinimized) 26.dp else 20.dp)
 
     Surface(
         shape = shape,
@@ -153,9 +155,126 @@ fun PianoPlaybackDock(
         tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(
+                horizontal = if (isCompactLandscape) 12.dp else 14.dp,
+                vertical = if (isCompactLandscape) 6.dp else 10.dp,
+            )
             .testTag("piano_playback_dock"),
     ) {
+        if (isCompactLandscape && isMinimized) {
+            // Slim single-row landscape mini-player (~50dp instead of ~98dp!)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    onClick = onPlayPause,
+                    shape = CircleShape,
+                    color = c.accent,
+                    contentColor = c.bg,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("piano_dock_play_pause"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isPlaying) SongPadIcons.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause $title" else "Play $title",
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = SongPadFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                    ),
+                    color = c.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 112.dp),
+                )
+                SeekableWaveform(
+                    peaks = peaks,
+                    progress = progress,
+                    onSeek = onSeek,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(28.dp),
+                    active = true,
+                    showPlayhead = true,
+                )
+                Text(
+                    text = positionLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = SongPadFonts.body,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = c.text.copy(alpha = 0.72f),
+                    maxLines = 1,
+                )
+                Surface(
+                    onClick = { isMinimized = false },
+                    shape = RoundedCornerShape(Radii.pill),
+                    color = c.accent100,
+                    contentColor = c.accent800,
+                    border = BorderStroke(1.dp, c.accent.copy(alpha = 0.40f)),
+                    modifier = Modifier
+                        .widthIn(max = 140.dp)
+                        .testTag("piano_expand_pill"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = collapsedPillLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = SongPadFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                            ),
+                            color = c.accent800,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = "Expand piano view",
+                            tint = c.accent800,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        onStopAudition?.invoke()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .size(28.dp)
+                        .testTag("piano_dock_close"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close player",
+                        tint = c.text.copy(alpha = 0.55f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+            return@Surface
+        }
+
         Column(modifier = Modifier.fillMaxWidth()) {
 
         AnimatedContent(
@@ -255,6 +374,7 @@ fun PianoPlaybackDock(
                         maxNote = timeline.maxKeyboardNote,
                         activeRoles = activeRoles,
                         harmonyColor = harmonyColor,
+                        keyboardHeight = if (isCompactLandscape) 66.dp else 88.dp,
                         onKeyTap = { midi ->
                             auditionMidi = midi
                             onAuditionNote?.invoke(midi)
@@ -598,6 +718,7 @@ private fun LivePlaybackKeyboard(
     harmonyColor: Color,
     onKeyTap: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    keyboardHeight: Dp = 88.dp,
 ) {
     val c = SongPadTheme.colors
     val startNote = if (minNote.isBlackKey()) (minNote - 1).coerceAtLeast(21) else minNote
@@ -608,8 +729,7 @@ private fun LivePlaybackKeyboard(
     }
     val blackNotes = remember(startNote, endNote) { (startNote..endNote).filter { it.isBlackKey() } }
 
-    val keyboardHeight = 88.dp
-    val blackHeight = 52.dp
+    val blackHeight = keyboardHeight * 0.59f
     val needsScroll = whiteNotes.size > 14
     val scrollState = rememberScrollState()
 

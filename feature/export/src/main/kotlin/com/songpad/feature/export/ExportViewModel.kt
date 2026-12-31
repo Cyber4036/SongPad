@@ -61,14 +61,18 @@ class ExportViewModel @Inject constructor(
     }
 
     fun setMode(mode: ExportMode) = (_state.value as? ExportState.Selecting)?.let {
-        val updatedTakeId = if (mode == ExportMode.AUDIO_TAKES) it.request.takeId else null
+        val updatedTakeId = if (mode == ExportMode.AUDIO_TAKES || mode == ExportMode.MIDI_ONLY) it.request.takeId else null
         refresh(it.request.copy(mode = mode, takeId = updatedTakeId))
     }
 
     fun setFormat(format: ExportAudioFormat) = (_state.value as? ExportState.Selecting)?.let { refresh(it.request.copy(audioFormat = format)) }
 
+    fun setBundleFormat(bundleFormat: com.songpad.core.model.export.BundleContainerFormat) =
+        (_state.value as? ExportState.Selecting)?.let { refresh(it.request.copy(bundleFormat = bundleFormat)) }
+
     fun clearTakeScope() = (_state.value as? ExportState.Selecting)?.let {
-        refresh(it.request.copy(takeId = null))
+        val nextMode = if (it.request.mode == ExportMode.MIDI_ONLY) ExportMode.EVERYTHING else it.request.mode
+        refresh(it.request.copy(takeId = null, mode = nextMode))
     }
 
     fun markDisclosureSeen() = viewModelScope.launch { settings.markExportDisclosureSeen() }

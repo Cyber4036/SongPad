@@ -9,10 +9,14 @@ import com.songpad.core.data.testing.FakeSongRepository
 import com.songpad.core.data.testing.FakeTakeRepository
 import com.songpad.core.data.testing.InMemoryStore
 import com.songpad.core.model.error.ExportError
+import com.songpad.core.model.export.BundleContainerFormat
 import com.songpad.core.model.export.ExportAudioFormat
 import com.songpad.core.model.export.ExportMode
 import com.songpad.core.model.export.ExportRequest
+import com.songpad.core.model.export.ExportSource
 import com.songpad.core.model.export.ExportState
+import com.songpad.core.model.export.ImportDestination
+import com.songpad.core.model.export.ImportFileKind
 import com.songpad.core.model.logging.Logger
 import com.songpad.core.model.lyrics.SectionTag
 import com.songpad.core.model.note.NoteDraft
@@ -93,23 +97,35 @@ class ExportTest {
         assertThat(all.summary.midiCount).isEqualTo(1)
         assertThat(all.summary.sectionCount).isEqualTo(1)
         assertThat(all.summary.noteCount).isEqualTo(1)
-        assertThat(all.summary.outputMimeType).isEqualTo("application/zip")
-        assertThat(all.summary.outputFileName).endsWith(".zip")
+        assertThat(all.summary.outputMimeType).isEqualTo(AudioFormat.MIME_SONGPAD_PROJECT)
+        assertThat(all.summary.outputFileName).endsWith(".songpad")
         assertThat(all.takes.map { it.audioEntryPath }).containsExactly("audio/01 Verse idea.wav", "audio/02 Piano sketch.wav").inOrder()
         assertThat(all.takes[1].midiEntryPath).isEqualTo("midi/02 Piano sketch.mid")
+
+        val zipBundle = planner.plan(detail, ExportRequest(songId, ExportMode.EVERYTHING, ExportAudioFormat.STORED, bundleFormat = BundleContainerFormat.ZIP))
+        assertThat(zipBundle.summary.outputMimeType).isEqualTo("application/zip")
+        assertThat(zipBundle.summary.outputFileName).endsWith(".zip")
 
         val stored = planner.plan(detail, ExportRequest(songId, ExportMode.AUDIO_TAKES, ExportAudioFormat.STORED))
         assertThat(stored.takes.map { it.audioEntryPath }).containsExactly("audio/01 Verse idea.m4a", "audio/02 Piano sketch.flac").inOrder()
         assertThat(stored.summary.sectionCount).isEqualTo(0)
         assertThat(stored.summary.midiCount).isEqualTo(0)
-        assertThat(stored.summary.outputMimeType).isEqualTo("application/zip")
+        assertThat(stored.summary.outputMimeType).isEqualTo(AudioFormat.MIME_SONGPAD_PROJECT)
 
         // Single-take export produces a direct audio file (.wav, .mp3, .m4a) instead of a bundle archive
         val singleWav = planner.plan(detail, ExportRequest(songId, ExportMode.AUDIO_TAKES, ExportAudioFormat.WAV, takeId = "t1"))
         assertThat(singleWav.takes).hasSize(1)
         assertThat(singleWav.summary.selectedTakeName).isEqualTo("Verse idea")
+        assertThat(singleWav.summary.selectedTakeHasMidi).isFalse()
         assertThat(singleWav.summary.outputMimeType).isEqualTo("audio/wav")
         assertThat(singleWav.summary.outputFileName).endsWith(".wav")
+
+        // Single piano take with MIDI supports direct .mid export
+        val singleMidi = planner.plan(detail, ExportRequest(songId, ExportMode.MIDI_ONLY, ExportAudioFormat.STORED, takeId = "t2"))
+        assertThat(singleMidi.takes).hasSize(1)
+        assertThat(singleMidi.summary.selectedTakeHasMidi).isTrue()
+        assertThat(singleMidi.summary.outputMimeType).isEqualTo(AudioFormat.MIME_MIDI)
+        assertThat(singleMidi.summary.outputFileName).endsWith(".mid")
 
         // Lyrics-only export produces a direct .txt file with text/plain MIME type
         val lyricsOnly = planner.plan(detail, ExportRequest(songId, ExportMode.LYRICS_ONLY, ExportAudioFormat.STORED))
@@ -160,13 +176,14 @@ class ExportTest {
         val thrown = runCatching { SongBundleWriter().write(entries, aborted) { i, _, _, _ -> i < 1 } }.exceptionOrNull()
         assertThat(thrown).isInstanceOf(SongBundleWriter.AbortedException::class.java)
 
-        assertThat(SongBundleWriter.bundleFileName("Neon/Rain: v2", 0)).matches("Export_Neon_Rain_ v2_\\d{8}-\\d{4}\\.zip")
-        assertThat(SongBundleWriter.lyricsFileName("Neon/Rain: v2", 0)).matches("Lyrics_Neon_Rain_ v2_\\d{8}-\\d{4}\\.txt")
-        assertThat(SongBundleWriter.singleTakeFileName("Neon Rain", "Verse 1", "mp3", 0)).matches("Neon Rain - Verse 1_\\d{8}-\\d{4}\\.mp3")
+        assertThat(SongBundleWriter.bundleFileName("Neon/Rain: v2", 0)).matches("Export_Neon_Rain_ v2_\\d{8}-\\d{4}\\.songpad")
+        assertThat(SongBundleWriter.bundleFileName("Neon/Rain: v2", 0, "zip")).matches("Export_Neon_Rain_ v2_\\d{8}-\\d{4}\\.zip")
+        assertThat(SongBundleWriter.lyricsFileName("Neon/Rain: v2")).isEqualTo("Neon_Rain_ v2_Lyrics.txt")
+        assertThat(SongBundleWriter.singleTakeFileName("Neon Rain", "Verse 1", "mp3")).isEqualTo("Neon Rain - Verse 1.mp3")
     }
 
     @Test
-    fun `importer - round-trip import of legacy songpad/bin bundle, standalone wav take, and txt lyrics`() = runTest {
+    fun `importer - round-trip import of legacy songpad bin bundle, standalone wav, midi, and duplicate detection`() = runTest {
         val rootDir = tmp.newFolder("files")
         val fileStore = TakeFileStore(rootDir)
         var nextId = 100
@@ -267,19 +284,55 @@ class ExportTest {
 
         // 3. Import standalone .wav audio into the imported song
         val wavOut = ByteArrayOutputStream()
-        com.songpad.core.audio.encode.WavEncoder().use { enc ->
-            val pcmFile = tmp.newFile("sample.pcm").apply { writeBytes(ByteArray(9600)) } // 100ms @ 48kHz mono s16le
-            enc.encode(pcmFile, 48_000, wavOut) {}
-        }
+        val pcmRel = TakePaths.pcm("sample-src")
+        fileStore.file(pcmRel).apply { parentFile?.mkdirs(); writeBytes(ByteArray(9600)) }
+        com.songpad.core.audio.encode.WavEncoder(PcmDecoder(fileStore)).encode(
+            ExportSource("sample-src", pcmRel, AudioFormat.MIME_RAW_PCM, true, 100L, 9600L),
+            wavOut,
+        ) {}
+        val wavBytes = wavOut.toByteArray()
         val wavRes = importer.importFromStream(
             displayName = "Guitar Hook.wav",
             mimeType = "audio/wav",
             targetSongId = bundleRes.songId,
-            openStream = { ByteArrayInputStream(wavOut.toByteArray()) },
+            openStream = { ByteArrayInputStream(wavBytes) },
         ).getOrThrow() as ImportResult.TakeImported
         assertThat(wavRes.takeName).isEqualTo("Guitar Hook")
         assertThat(songs.observeSong(bundleRes.songId).first()!!.takes.map { it.name })
             .contains("Guitar Hook")
+
+        // 4. Unified staging detects duplicate when the same audio is staged again
+        val stagedDup = importer.stageImportStream(
+            displayName = "Guitar Hook.wav",
+            mimeType = "audio/wav",
+            openStream = { ByteArrayInputStream(wavBytes) },
+        ).getOrThrow()
+        assertThat(stagedDup.kind).isEqualTo(ImportFileKind.AUDIO)
+        assertThat(stagedDup.duplicateWarning).isNotNull()
+        importer.discardStagedImport(stagedDup)
+        assertThat(File(stagedDup.stagedPath).exists()).isFalse()
+
+        // 5. Standalone MIDI (.mid) staging + commit into a new song
+        val minimalMidi = byteArrayOf(
+            0x4D, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01, 0x01, 0xE0.toByte(),
+            0x4D, 0x54, 0x72, 0x6B, 0x00, 0x00, 0x00, 0x0D,
+            0x00, 0x90.toByte(), 0x3C, 0x64,
+            0x83.toByte(), 0x60, 0x80.toByte(), 0x3C, 0x00,
+            0x00, 0xFF.toByte(), 0x2F, 0x00,
+        )
+        val stagedMidi = importer.stageImportStream(
+            displayName = "Chord Idea.mid",
+            mimeType = "audio/midi",
+            openStream = { ByteArrayInputStream(minimalMidi) },
+        ).getOrThrow()
+        assertThat(stagedMidi.kind).isEqualTo(ImportFileKind.MIDI)
+        assertThat(stagedMidi.midiNoteCount).isEqualTo(1)
+        val midiRes = importer.commitStagedImport(stagedMidi, ImportDestination.NewSong("MIDI Sketch")).getOrThrow() as ImportResult.TakeImported
+        assertThat(midiRes.isMidi).isTrue()
+        assertThat(midiRes.songId).isNotNull()
+        val midiSong = songs.observeSong(midiRes.songId!!).first()!!
+        assertThat(midiSong.song.name).isEqualTo("MIDI Sketch")
+        assertThat(midiSong.takes.single().midi).isNotNull()
     }
 
     private class ScriptedRunner(val statuses: List<ExportJobStatus>) : ExportJobRunner {

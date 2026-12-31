@@ -1,11 +1,13 @@
 package com.songpad.app.navigation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -144,11 +146,11 @@ fun SongPadBottomBar(
                 }
             }
 
-            // Primary accent-colored floating Record pill
+            // Primary record-colored floating Record pill (matches RecordButton across all themes)
             Surface(
                 onClick = onRecord,
                 shape = RoundedCornerShape(Radii.pill),
-                color = c.accent,
+                color = c.record,
                 contentColor = c.onAccent,
                 shadowElevation = 8.dp,
                 modifier = Modifier
@@ -182,7 +184,120 @@ fun SongPadBottomBar(
 }
 
 @Composable
-private fun DockCircleButton(
+fun SongPadActionRail(
+    onLyrics: () -> Unit,
+    onPiano: () -> Unit,
+    onRecord: () -> Unit,
+    modifier: Modifier = Modifier,
+    onImportFile: () -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onShareTakes: () -> Unit = {},
+) {
+    val c = SongPadTheme.colors
+    var showTransferMenu by remember { mutableStateOf(false) }
+
+    // Floating vertical glass pill encasing the 4 capture/transfer actions
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .navigationBarsPadding()
+            .padding(start = 4.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(Radii.pill),
+            color = c.glassFill,
+            contentColor = c.text,
+            border = BorderStroke(1.dp, c.glassStroke),
+            shadowElevation = if (c.isDark) 4.dp else 8.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                RailPillIconButton(
+                    icon = SongPadIcons.Lyrics,
+                    contentDescription = "Record with Lyrics",
+                    onClick = onLyrics,
+                    modifier = Modifier.testTag("dock_lyrics_button"),
+                )
+                RailPillIconButton(
+                    icon = SongPadIcons.Piano,
+                    contentDescription = "Record with Piano",
+                    onClick = onPiano,
+                    modifier = Modifier.testTag("dock_piano_button"),
+                )
+                Box {
+                    RailPillIconButton(
+                        icon = Icons.Outlined.ImportExport,
+                        contentDescription = "Import or export",
+                        active = showTransferMenu,
+                        onClick = { showTransferMenu = !showTransferMenu },
+                        modifier = Modifier.testTag("dock_transfer_button"),
+                    )
+                    if (showTransferMenu) {
+                        val density = LocalDensity.current
+                        val xOffsetPx = with(density) { (-206).dp.roundToPx() }
+                        Popup(
+                            alignment = Alignment.CenterStart,
+                            offset = IntOffset(xOffsetPx, 0),
+                            onDismissRequest = { showTransferMenu = false },
+                            properties = PopupProperties(focusable = true),
+                        ) {
+                            TransferPopoverMenu(
+                                onImportFile = {
+                                    showTransferMenu = false
+                                    onImportFile()
+                                },
+                                onExportBackup = {
+                                    showTransferMenu = false
+                                    onExportBackup()
+                                },
+                                onShareTakes = {
+                                    showTransferMenu = false
+                                    onShareTakes()
+                                },
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    color = c.divider.copy(alpha = 0.55f),
+                    thickness = 0.8.dp,
+                    modifier = Modifier
+                        .width(24.dp)
+                        .padding(vertical = 2.dp),
+                )
+
+                // Primary record-colored circular Record button (largest inside the pill)
+                Surface(
+                    onClick = onRecord,
+                    shape = CircleShape,
+                    color = c.record,
+                    contentColor = c.onAccent,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("dock_record_button")
+                        .semantics { contentDescription = "Record voice" },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = SongPadIcons.Mic,
+                            contentDescription = null,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailPillIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -193,19 +308,49 @@ private fun DockCircleButton(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (active) c.accent100 else c.surface,
-        contentColor = if (active) c.accent800 else c.text,
-        shadowElevation = if (c.isDark) 2.dp else 6.dp,
+        color = if (active) c.accent100 else Color.Transparent,
+        contentColor = if (active) c.accent800 else c.accent,
         modifier = modifier
-            .size(DockCircleSize)
-            .sizeIn(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+            .size(42.dp)
             .semantics { this.contentDescription = contentDescription },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DockCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    size: androidx.compose.ui.unit.Dp = DockCircleSize,
+    iconSize: androidx.compose.ui.unit.Dp = 21.dp,
+) {
+    val c = SongPadTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (active) c.accent100 else c.surface,
+        contentColor = if (active) c.accent800 else c.accent,
+        shadowElevation = if (c.isDark) 3.dp else 7.dp,
+        modifier = modifier
+            .size(size)
+            .sizeIn(minWidth = 42.dp, minHeight = 42.dp)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(iconSize),
             )
         }
     }

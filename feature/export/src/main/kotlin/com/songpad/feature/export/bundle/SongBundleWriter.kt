@@ -103,11 +103,12 @@ class SongBundleWriter {
     companion object {
         const val BUFFER = 16 * 1024
 
-        /** `Export_<SongName>_<yyyyMMdd-HHmm>.zip` (§12.1); standard .zip extension so OS/file managers never rename to .bin. */
-        fun bundleFileName(songName: String, atMillis: Long): String {
+        /** `Export_<SongName>_<yyyyMMdd-HHmm>.<ext>` (§12.1); supports `.songpad` and `.zip`. */
+        fun bundleFileName(songName: String, atMillis: Long, extension: String = "songpad"): String {
             val safe = sanitizeFileName(songName, fallback = "Song")
             val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date(atMillis))
-            return "Export_${safe}_$stamp.zip"
+            val ext = extension.trimStart('.').ifBlank { "songpad" }
+            return "Export_${safe}_$stamp.$ext"
         }
 
         /** Direct plain-text filename when exporting Lyrics Only. */
@@ -116,7 +117,7 @@ class SongBundleWriter {
             return "${safe}_Lyrics.txt"
         }
 
-        /** Direct audio filename when exporting a single take. */
+        /** Direct audio or MIDI filename when exporting a single take. */
         fun singleTakeFileName(songName: String, takeName: String, extension: String): String {
             val safeSong = sanitizeFileName(songName, fallback = "Song")
             val safeTake = sanitizeFileName(takeName, fallback = "Take")

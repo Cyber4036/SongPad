@@ -365,7 +365,7 @@ fun ImportBottomSheet(
     onPickAudio: () -> Unit,
     onPickLyrics: () -> Unit,
     title: String = "Import into SongPad",
-    subtitle: String = "Restore an exported song bundle (.zip or .songpad), or bring in audio recordings and .txt lyrics.",
+    subtitle: String = "Restore a .songpad or .zip project, or bring in audio, MIDI (.mid), and .txt lyrics.",
     allowBundle: Boolean = true,
     isBusy: Boolean = false,
     statusTitle: String? = null,

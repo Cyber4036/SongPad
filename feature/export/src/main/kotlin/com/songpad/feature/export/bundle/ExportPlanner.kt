@@ -30,51 +30,71 @@ class ExportPlanner(private val resolver: ExportSourceResolver) {
     )
 
     suspend fun plan(detail: SongDetail, request: ExportRequest): Plan {
-        val includeAudio = request.mode != ExportMode.LYRICS_ONLY
-        val includeText = request.mode != ExportMode.AUDIO_TAKES && request.takeId == null
-        val exportable = if (includeAudio) {
+        val includeAudio = request.mode != ExportMode.LYRICS_ONLY && request.mode != ExportMode.MIDI_ONLY
+        val includeMidiOnly = request.mode == ExportMode.MIDI_ONLY
+        val includeText = (request.mode == ExportMode.EVERYTHING || request.mode == ExportMode.LYRICS_ONLY) && request.takeId == null
+        val exportable = if (includeAudio || includeMidiOnly) {
             detail.takes
-                .filter { it.isPlayable && it.audio != null && (request.takeId == null || it.id == request.takeId) }
+                .filter { take ->
+                    val matchesScope = request.takeId == null || take.id == request.takeId
+                    val hasNeededAsset = if (includeMidiOnly) take.midi != null else (take.isPlayable && take.audio != null)
+                    matchesScope && hasNeededAsset
+                }
                 .sortedBy { it.meta.createdAt }
         } else {
             emptyList()
         }
         val planned = exportable.mapIndexedNotNull { i, take ->
-            val source = resolver.resolve(take.id).getOrNull() ?: return@mapIndexedNotNull null
+            val source = resolver.resolve(take.id).getOrNull() ?: if (includeMidiOnly && take.midi != null) {
+                ExportSource(take.id, take.midi!!.relativePath, AudioFormat.MIME_MIDI, true, take.durationMs, take.midi!!.byteSize)
+            } else {
+                return@mapIndexedNotNull null
+            }
             val ext = extensionFor(request.audioFormat, source)
             val base = "%02d %s".format(i + 1, SongBundleWriter.safeEntryName(take.name))
             PlannedTake(
                 take = take, source = source,
                 audioEntryPath = "audio/$base.$ext",
-                midiEntryPath = if (request.mode == ExportMode.EVERYTHING && take.midi != null) "midi/$base.mid" else null,
+                midiEntryPath = if ((request.mode == ExportMode.EVERYTHING || includeMidiOnly) && take.midi != null) "midi/$base.mid" else null,
             )
         }
         val sections = if (includeText) detail.lyrics?.sections.orEmpty() else emptyList()
         val notes = if (includeText) detail.notes else emptyList()
 
         val isDirectLyrics = request.mode == ExportMode.LYRICS_ONLY
-        val isDirectSingleAudio = !isDirectLyrics &&
+        val isDirectSingleMidi = includeMidiOnly && planned.size == 1 && planned[0].take.midi != null
+        val isDirectSingleAudio = !isDirectLyrics && !includeMidiOnly &&
             (request.takeId != null || (request.mode == ExportMode.AUDIO_TAKES && planned.size == 1 && planned[0].midiEntryPath == null)) &&
             planned.size == 1
 
         val (outputFileName, outputMime) = when {
             isDirectLyrics -> SongBundleWriter.lyricsFileName(detail.song.name) to "text/plain"
+            isDirectSingleMidi -> {
+                val single = planned[0]
+                SongBundleWriter.singleTakeFileName(detail.song.name, single.take.name, "mid") to AudioFormat.MIME_MIDI
+            }
             isDirectSingleAudio -> {
                 val single = planned[0]
                 val ext = extensionFor(request.audioFormat, single.source)
                 SongBundleWriter.singleTakeFileName(detail.song.name, single.take.name, ext) to mimeTypeForExtension(ext)
             }
-            else -> SongBundleWriter.bundleFileName(detail.song.name, System.currentTimeMillis()) to "application/zip"
+            else -> SongBundleWriter.bundleFileName(
+                detail.song.name,
+                System.currentTimeMillis(),
+                request.bundleFormat.extension,
+            ) to request.bundleFormat.mimeType
         }
 
         val estimatedBytes = when {
             isDirectLyrics -> (sections.sumOf { it.bodyText.length.toLong() + 24L } + notes.sumOf { it.bodyText.length.toLong() + 32L }).coerceAtLeast(128L)
+            isDirectSingleMidi -> (planned[0].take.midi?.byteSize ?: 128L).coerceAtLeast(64L)
             isDirectSingleAudio -> estimateBytes(request.audioFormat, planned[0].source)
+            includeMidiOnly -> planned.sumOf { it.take.midi?.byteSize ?: 0L } + 1_024L
             else -> planned.sumOf { estimateBytes(request.audioFormat, it.source) } + planned.sumOf { it.take.midi?.byteSize ?: 0L } +
                 sections.sumOf { it.bodyText.length.toLong() } + notes.sumOf { it.bodyText.length.toLong() } + 2_048
         }
 
-        val selectedTakeName = request.takeId?.let { id -> detail.takes.firstOrNull { it.id == id }?.name }
+        val selectedTake = request.takeId?.let { id -> detail.takes.firstOrNull { it.id == id } }
         val summary = ExportSummary(
             songName = detail.song.name,
             takeCount = planned.size,
@@ -85,7 +105,8 @@ class ExportPlanner(private val resolver: ExportSourceResolver) {
             estimatedBytes = estimatedBytes,
             outputFileName = outputFileName,
             outputMimeType = outputMime,
-            selectedTakeName = selectedTakeName,
+            selectedTakeName = selectedTake?.name,
+            selectedTakeHasMidi = selectedTake?.midi != null,
         )
         return Plan(request, detail, planned, includeText, summary)
     }

@@ -61,6 +61,7 @@ import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadFonts
 import com.songpad.core.ui.theme.SongPadTheme
 import com.songpad.core.ui.theme.Spacing
+import com.songpad.core.ui.theme.rememberIsCompactLandscape
 
 private val SplitPillInnerCorner = 11.dp
 private val SplitPillGap = 3.dp
@@ -79,11 +80,12 @@ fun SongPadTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = SongPadTheme.colors
+    val compactLandscape = rememberIsCompactLandscape()
     if (centeredTitle) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = if (compactLandscape) 6.dp else 12.dp),
         ) {
             if (onBack != null) {
                 Surface(
@@ -132,7 +134,12 @@ fun SongPadTopBar(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = Spacing.screen - 6.dp, end = Spacing.screen - 6.dp, top = 12.dp, bottom = 6.dp),
+            .padding(
+                start = Spacing.screen - 6.dp,
+                end = Spacing.screen - 6.dp,
+                top = if (compactLandscape) 6.dp else 12.dp,
+                bottom = if (compactLandscape) 4.dp else 6.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {

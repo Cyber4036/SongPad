@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import com.songpad.core.ui.theme.rememberIsCompactLandscape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,10 +33,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.songpad.core.model.export.BundleContainerFormat
 import com.songpad.core.model.export.ExportAudioFormat
 import com.songpad.core.model.export.ExportMode
 import com.songpad.core.model.export.ExportState
 import com.songpad.core.model.export.ExportSummary
+import com.songpad.core.model.take.AudioFormat
 import com.songpad.core.ui.components.EmptyState
 import com.songpad.core.ui.components.FilterPill
 import com.songpad.core.ui.components.InlineDisclosure
@@ -81,6 +86,7 @@ fun ExportScreen(
     val disclosureSeen by viewModel.disclosureSeen.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val c = SongPadTheme.colors
+    val isCompactLandscape = rememberIsCompactLandscape()
 
     val saveLauncher = rememberLauncherForActivityResult(CreateDocumentWithMime) { uri ->
         uri?.let { viewModel.pendingSave = it }
@@ -97,7 +103,13 @@ fun ExportScreen(
     Column(Modifier.fillMaxSize()) {
         SongPadTopBar(title = if (takeId != null) "Export take" else "Export", onBack = onBack)
         when (val s = state) {
-            is ExportState.Selecting -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            is ExportState.Selecting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    Modifier
+                        .then(if (isCompactLandscape) Modifier.widthIn(max = 640.dp) else Modifier)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                ) {
                 if (s.request.takeId != null) {
                     SectionHeader("Scope")
                     SettingsGroupCard {
@@ -115,7 +127,11 @@ fun ExportScreen(
                                     color = c.text,
                                 )
                                 Text(
-                                    text = "Exports directly as a standalone audio file",
+                                    text = if (s.request.mode == ExportMode.MIDI_ONLY) {
+                                        "Exports directly as a Standard MIDI (.mid) file"
+                                    } else {
+                                        "Exports directly as a standalone audio file"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = c.textSecondary,
                                 )
@@ -126,18 +142,46 @@ fun ExportScreen(
                             )
                         }
                     }
+                    if (s.summary?.selectedTakeHasMidi == true) {
+                        SectionHeader("Take output")
+                        Row(
+                            modifier = Modifier.padding(horizontal = Spacing.screen),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            FilterPill("Audio", selected = s.request.mode != ExportMode.MIDI_ONLY, onClick = { viewModel.setMode(ExportMode.AUDIO_TAKES) })
+                            FilterPill("MIDI (.mid)", selected = s.request.mode == ExportMode.MIDI_ONLY, onClick = { viewModel.setMode(ExportMode.MIDI_ONLY) })
+                        }
+                    }
                 } else {
                     SectionHeader("What to include")
                     Row(
                         modifier = Modifier.padding(horizontal = Spacing.screen),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
-                        ExportMode.entries.forEach { m ->
+                        listOf(ExportMode.EVERYTHING, ExportMode.AUDIO_TAKES, ExportMode.LYRICS_ONLY).forEach { m ->
                             FilterPill(m.label(), selected = s.request.mode == m, onClick = { viewModel.setMode(m) })
                         }
                     }
+                    if (s.summary?.outputMimeType == AudioFormat.MIME_SONGPAD_PROJECT || s.summary?.outputMimeType == "application/zip") {
+                        SectionHeader("Project package")
+                        Row(
+                            modifier = Modifier.padding(horizontal = Spacing.screen),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            FilterPill(
+                                "SongPad (.songpad)",
+                                selected = s.request.bundleFormat == BundleContainerFormat.SONGPAD,
+                                onClick = { viewModel.setBundleFormat(BundleContainerFormat.SONGPAD) },
+                            )
+                            FilterPill(
+                                "Standard (.zip)",
+                                selected = s.request.bundleFormat == BundleContainerFormat.ZIP,
+                                onClick = { viewModel.setBundleFormat(BundleContainerFormat.ZIP) },
+                            )
+                        }
+                    }
                 }
-                if (s.request.mode != ExportMode.LYRICS_ONLY) {
+                if (s.request.mode != ExportMode.LYRICS_ONLY && s.request.mode != ExportMode.MIDI_ONLY) {
                     SectionHeader("Audio format")
                     val lossless = s.summary?.let { it.losslessTakeCount > 0 && !it.hasLossyTakes } ?: false
                     Column(
@@ -168,6 +212,7 @@ fun ExportScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen),
                 )
                 Spacer(Modifier.height(Spacing.xxxl))
+                }
             }
             is ExportState.Preparing -> Column(Modifier.fillMaxSize().padding(Spacing.screen), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Preparing…", style = MaterialTheme.typography.titleMedium, color = c.text)
@@ -215,7 +260,10 @@ fun ExportScreen(
 private fun Summary(s: ExportSummary, request: com.songpad.core.model.export.ExportRequest) {
     val c = SongPadTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        if (request.mode != ExportMode.LYRICS_ONLY) {
+        if (request.mode == ExportMode.MIDI_ONLY) {
+            Text("${s.midiCount} MIDI file${if (s.midiCount == 1) "" else "s"}", color = c.text)
+            Text("Standard MIDI (.mid) performance data for DAWs.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        } else if (request.mode != ExportMode.LYRICS_ONLY) {
             Text("${s.takeCount} take${if (s.takeCount == 1) "" else "s"}" + if (s.midiCount > 0) " · ${s.midiCount} MIDI" else "", color = c.text)
             Text(
                 when {
@@ -227,7 +275,7 @@ private fun Summary(s: ExportSummary, request: com.songpad.core.model.export.Exp
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
             )
         }
-        if (request.mode != ExportMode.AUDIO_TAKES && request.takeId == null) {
+        if (request.mode != ExportMode.AUDIO_TAKES && request.mode != ExportMode.MIDI_ONLY && request.takeId == null) {
             Text("${s.sectionCount} lyric section${if (s.sectionCount == 1) "" else "s"} · ${s.noteCount} note${if (s.noteCount == 1) "" else "s"}", color = c.text)
         }
         if (s.outputFileName.isNotBlank()) {
@@ -243,13 +291,15 @@ private fun Summary(s: ExportSummary, request: com.songpad.core.model.export.Exp
 
 private fun mimeBadge(mimeType: String, fileName: String): String {
     val ext = fileName.substringAfterLast('.', "").uppercase()
-    if (ext.isNotEmpty() && ext.length <= 5) return ext
+    if (ext.isNotEmpty() && ext.length <= 7) return ext
     return when (mimeType) {
         "text/plain" -> "TXT"
         "audio/mpeg" -> "MP3"
         "audio/wav" -> "WAV"
         "audio/mp4" -> "M4A"
         "audio/flac" -> "FLAC"
+        AudioFormat.MIME_MIDI -> "MID"
+        AudioFormat.MIME_SONGPAD_PROJECT -> "SONGPAD"
         else -> "ZIP"
     }
 }
@@ -260,10 +310,17 @@ private fun mimeLabel(mimeType: String): String = when (mimeType) {
     "audio/wav" -> "Direct WAV audio"
     "audio/mp4" -> "Direct M4A audio"
     "audio/flac" -> "Direct FLAC audio"
+    AudioFormat.MIME_MIDI -> "Direct Standard MIDI"
+    AudioFormat.MIME_SONGPAD_PROJECT -> "SongPad project"
     else -> "ZIP archive"
 }
 
-private fun ExportMode.label() = when (this) { ExportMode.EVERYTHING -> "Everything"; ExportMode.AUDIO_TAKES -> "Audio takes"; ExportMode.LYRICS_ONLY -> "Lyrics only" }
+private fun ExportMode.label() = when (this) {
+    ExportMode.EVERYTHING -> "Everything"
+    ExportMode.AUDIO_TAKES -> "Audio takes"
+    ExportMode.LYRICS_ONLY -> "Lyrics only"
+    ExportMode.MIDI_ONLY -> "MIDI only"
+}
 private fun Long.mb(): String = if (this < 1024) "$this B" else if (this < 1024 * 1024) "${this / 1024} KB" else "%.1f MB".format(this / (1024.0 * 1024.0))
 
 private fun copyToUri(context: Context, file: File, uri: Uri) {

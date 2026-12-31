@@ -34,13 +34,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,6 +76,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -123,8 +127,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -142,6 +149,9 @@ import com.songpad.core.model.song.SongStatus
 import com.songpad.core.model.take.Take
 import com.songpad.core.model.take.TakeType
 import com.songpad.core.model.usecase.DurationFormat
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.songpad.core.ui.components.AutoScrollingLyricField
 import com.songpad.core.ui.components.ConfirmDialog
 import com.songpad.core.ui.components.EmptyState
 import com.songpad.core.ui.components.FilterPill
@@ -164,6 +174,8 @@ import com.songpad.core.ui.theme.Radii
 import com.songpad.core.ui.theme.SongPadFonts
 import com.songpad.core.ui.theme.SongPadTheme
 import com.songpad.core.ui.theme.Spacing
+import com.songpad.core.ui.theme.rememberIsCompactLandscape
+import com.songpad.core.ui.theme.rememberIsImeVisible
 import com.songpad.feature.song.library.icon
 import com.songpad.feature.song.library.label
 import com.songpad.feature.song.library.relativeTimeLabel
@@ -184,6 +196,7 @@ fun SongDetailScreen(
     onExport: (String) -> Unit,
     onSearchInSong: (String) -> Unit,
     onExportTake: (songId: String, takeId: String) -> Unit = { sId, _ -> onExport(sId) },
+    onRequestImport: ((songId: String) -> Unit)? = null,
     onLaunchPiano: (String) -> Unit = {},
     onLaunchLyrics: (String) -> Unit = {},
     targetId: String? = null,
@@ -237,7 +250,8 @@ fun SongDetailScreen(
             EmptyState(SongPadIcons.MusicNote, "This song is gone", "It may have been deleted.", actionLabel = "Back to library", onAction = onBack)
         }
         is SongDetailState.Loaded -> {
-            val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val isImeVisible = rememberIsImeVisible()
+            val isCompactLandscape = rememberIsCompactLandscape()
             val compactHeaderForKeyboard = isImeVisible && (s.tab == SongDetailTab.LYRICS || s.tab == SongDetailTab.NOTES)
             val pagerState = rememberPagerState(
                 initialPage = s.tab.ordinal,
@@ -259,14 +273,17 @@ fun SongDetailScreen(
 
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
-                    if (!compactHeaderForKeyboard) {
-                        // Clean top header: [< Back] [Song Name] ... [⋮ Options]
+                    if (isCompactLandscape && compactHeaderForKeyboard) {
+                        // Collapse header & tab bar completely in landscape while typing so the text being typed stays fully visible above IME
+                        Spacer(Modifier.height(2.dp))
+                    } else if (isCompactLandscape) {
+                        // Merged single-row landscape Song Detail top bar: [<] [Title] [Tabs] [⋮]
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             IconAction(
                                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -276,19 +293,33 @@ fun SongDetailScreen(
                             )
                             Text(
                                 text = s.song.name,
-                                style = MaterialTheme.typography.headlineSmall.copy(
+                                style = MaterialTheme.typography.titleMedium.copy(
                                     fontFamily = SongPadFonts.heading,
-                                    fontSize = 21.sp,
-                                    lineHeight = 25.sp,
+                                    fontSize = 17.sp,
+                                    lineHeight = 20.sp,
                                 ),
                                 color = c.text,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .widthIn(min = 80.dp, max = 180.dp)
                                     .clip(RoundedCornerShape(Radii.sm))
                                     .clickable { viewModel.showDialog(SongDetailDialog.RenameSong) }
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 2.dp),
+                            )
+                            SongDetailUnderlineTabs(
+                                tabs = SongDetailTab.entries,
+                                selectedTab = SongDetailTab.entries[pagerState.currentPage],
+                                pageOffsetFraction = pagerState.currentPageOffsetFraction,
+                                currentPage = pagerState.currentPage,
+                                onSelectTab = { tab ->
+                                    viewModel.selectTab(tab)
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(tab.ordinal)
+                                    }
+                                },
+                                compact = true,
+                                modifier = Modifier.weight(1f),
                             )
                             IconAction(
                                 icon = Icons.Filled.MoreVert,
@@ -298,23 +329,63 @@ fun SongDetailScreen(
                             )
                         }
                     } else {
-                        Spacer(Modifier.height(6.dp))
-                    }
-
-                    // VLC-inspired underline tabs synced with HorizontalPager
-                    SongDetailUnderlineTabs(
-                        tabs = SongDetailTab.entries,
-                        selectedTab = SongDetailTab.entries[pagerState.currentPage],
-                        pageOffsetFraction = pagerState.currentPageOffsetFraction,
-                        currentPage = pagerState.currentPage,
-                        onSelectTab = { tab ->
-                            viewModel.selectTab(tab)
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(tab.ordinal)
+                        if (!compactHeaderForKeyboard) {
+                            // Clean top header: [< Back] [Song Name] ... [⋮ Options]
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                IconAction(
+                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = "Back",
+                                    onClick = { guardedBack() },
+                                    outlined = true,
+                                )
+                                Text(
+                                    text = s.song.name,
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontFamily = SongPadFonts.heading,
+                                        fontSize = 21.sp,
+                                        lineHeight = 25.sp,
+                                    ),
+                                    color = c.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(Radii.sm))
+                                        .clickable { viewModel.showDialog(SongDetailDialog.RenameSong) }
+                                        .padding(vertical = 4.dp),
+                                )
+                                IconAction(
+                                    icon = Icons.Filled.MoreVert,
+                                    contentDescription = "Song options",
+                                    onClick = { viewModel.showDialog(SongDetailDialog.SongOptions) },
+                                    outlined = true,
+                                )
                             }
-                        },
-                        modifier = Modifier.padding(bottom = if (compactHeaderForKeyboard) 4.dp else 8.dp),
-                    )
+                        } else {
+                            Spacer(Modifier.height(6.dp))
+                        }
+
+                        // VLC-inspired underline tabs synced with HorizontalPager
+                        SongDetailUnderlineTabs(
+                            tabs = SongDetailTab.entries,
+                            selectedTab = SongDetailTab.entries[pagerState.currentPage],
+                            pageOffsetFraction = pagerState.currentPageOffsetFraction,
+                            currentPage = pagerState.currentPage,
+                            onSelectTab = { tab ->
+                                viewModel.selectTab(tab)
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(tab.ordinal)
+                                }
+                            },
+                            modifier = Modifier.padding(bottom = if (compactHeaderForKeyboard) 4.dp else 8.dp),
+                        )
+                    }
 
                     var lastNowPlaying by remember { mutableStateOf<NowPlaying?>(null) }
                     if (s.nowPlaying != null) {
@@ -331,8 +402,17 @@ fun SongDetailScreen(
                     val showSelectionBar = s.isTakeSelectionMode && s.tab == SongDetailTab.TAKES
                     val showPlaybackOverlay = s.nowPlaying != null && !showSelectionBar
                     val showQuickRecordFab = s.tab != SongDetailTab.NOTES && !isImeVisible && !showSelectionBar
+                    val showLandscapeRail = isCompactLandscape && s.tab != SongDetailTab.NOTES && !isImeVisible && !s.isTakeSelectionMode
+                    val triggerImport: () -> Unit = {
+                        if (onRequestImport != null) {
+                            onRequestImport(s.song.id)
+                        } else {
+                            viewModel.openImportDialog()
+                        }
+                    }
 
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
                         HorizontalPager(
                             state = pagerState,
                             userScrollEnabled = !s.isTakeSelectionMode,
@@ -404,30 +484,32 @@ fun SongDetailScreen(
                                     )
                                     .padding(top = 18.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(end = 18.dp, bottom = 2.dp),
-                                    contentAlignment = Alignment.CenterEnd,
-                                ) {
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = showPlaybackOverlay && showQuickRecordFab,
-                                        enter = scaleIn(
-                                            initialScale = 0.78f,
-                                            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-                                        ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
-                                        exit = scaleOut(
-                                            targetScale = 0.78f,
-                                            animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                        ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
+                                if (!isCompactLandscape) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(end = 18.dp, bottom = 2.dp),
+                                        contentAlignment = Alignment.CenterEnd,
                                     ) {
-                                        RecordButton(
-                                            isRecording = false,
-                                            onClick = { onRecord(s.song.id) },
-                                            size = Dimens.recordFabDetail,
-                                            haloWidth = 4.dp,
-                                            modifier = Modifier.testTag("song_detail_playback_record_fab"),
-                                        )
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = showPlaybackOverlay && showQuickRecordFab,
+                                            enter = scaleIn(
+                                                initialScale = 0.78f,
+                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                            ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                                            exit = scaleOut(
+                                                targetScale = 0.78f,
+                                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                            ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
+                                        ) {
+                                            RecordButton(
+                                                isRecording = false,
+                                                onClick = { onRecord(s.song.id) },
+                                                size = Dimens.recordFabDetail,
+                                                haloWidth = 4.dp,
+                                                modifier = Modifier.testTag("song_detail_playback_record_fab"),
+                                            )
+                                        }
                                     }
                                 }
 
@@ -470,6 +552,16 @@ fun SongDetailScreen(
                             }
                         }
                     }
+                    if (showLandscapeRail) {
+                        SongDetailCaptureActionRail(
+                            onLaunchLyrics = { onLaunchLyrics(s.song.id) },
+                            onLaunchPiano = { onLaunchPiano(s.song.id) },
+                            onImport = triggerImport,
+                            onExport = { onExport(s.song.id) },
+                            onRecord = { onRecord(s.song.id) },
+                        )
+                    }
+                    }
 
                     AnimatedVisibility(
                         visible = showSelectionBar,
@@ -490,37 +582,33 @@ fun SongDetailScreen(
                     }
                 }
 
-                // Persistent Record FAB + Quick-Launch Lyrics/Piano stack on Song Detail when no player is open
-                val fabVisible = s.tab != SongDetailTab.NOTES && s.nowPlaying == null && !isImeVisible && !s.isTakeSelectionMode
+                // Portrait floating horizontal bottom bar on Song Detail (fades out during playback)
+                val portraitBarVisible = !isCompactLandscape && s.tab != SongDetailTab.NOTES && s.nowPlaying == null && !isImeVisible && !s.isTakeSelectionMode
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = fabVisible,
-                    enter = scaleIn(
-                        initialScale = 0.85f,
-                        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
+                    visible = portraitBarVisible,
+                    enter = slideInVertically(
+                        animationSpec = tween(260, easing = FastOutSlowInEasing),
+                        initialOffsetY = { it },
                     ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
-                    exit = scaleOut(
-                        targetScale = 0.85f,
-                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    exit = slideOutVertically(
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        targetOffsetY = { it },
                     ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 18.dp, bottom = 18.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        com.songpad.core.ui.components.CaptureQuickActions(
-                            onLaunchLyrics = { onLaunchLyrics(s.song.id) },
-                            onLaunchPiano = { onLaunchPiano(s.song.id) },
-                        )
-                        RecordButton(
-                            isRecording = false,
-                            onClick = { onRecord(s.song.id) },
-                            size = Dimens.recordFabDetail,
-                            haloWidth = 5.dp,
-                        )
-                    }
+                    SongDetailCaptureBottomBar(
+                        onLaunchLyrics = { onLaunchLyrics(s.song.id) },
+                        onLaunchPiano = { onLaunchPiano(s.song.id) },
+                        onImport = {
+                            if (onRequestImport != null) {
+                                onRequestImport(s.song.id)
+                            } else {
+                                viewModel.openImportDialog()
+                            }
+                        },
+                        onExport = { onExport(s.song.id) },
+                        onRecord = { onRecord(s.song.id) },
+                    )
                 }
             }
         }
@@ -587,7 +675,14 @@ fun SongDetailScreen(
                         label = "Import into song",
                         leadingIcon = Icons.Outlined.FileOpen,
                         grouped = true,
-                        onClick = { viewModel.openImportDialog() },
+                        onClick = {
+                            if (onRequestImport != null) {
+                                viewModel.closeDialog()
+                                onRequestImport(s.song.id)
+                            } else {
+                                viewModel.openImportDialog()
+                            }
+                        },
                     )
                     SheetOptionRow(
                         label = "Export & share",
@@ -856,6 +951,315 @@ fun SongDetailScreen(
     }
 }
 
+@Composable
+private fun SongDetailCaptureBottomBar(
+    onLaunchLyrics: () -> Unit,
+    onLaunchPiano: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onRecord: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = SongPadTheme.colors
+    var showTransferMenu by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.55f to c.bg.copy(alpha = 0.28f),
+                    0.80f to c.bg.copy(alpha = 0.65f),
+                    1.0f to c.bg.copy(alpha = 0.92f),
+                ),
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SongDetailDockCircle(
+                icon = SongPadIcons.Lyrics,
+                contentDescription = "Record with Lyrics",
+                onClick = onLaunchLyrics,
+                size = 52.dp,
+                iconSize = 21.dp,
+                modifier = Modifier.testTag("quick_lyrics_button"),
+            )
+            SongDetailDockCircle(
+                icon = SongPadIcons.Piano,
+                contentDescription = "Record with Piano",
+                onClick = onLaunchPiano,
+                size = 52.dp,
+                iconSize = 21.dp,
+                modifier = Modifier.testTag("quick_piano_button"),
+            )
+            Box {
+                SongDetailDockCircle(
+                    icon = Icons.Outlined.ImportExport,
+                    contentDescription = "Import or export song",
+                    onClick = { showTransferMenu = !showTransferMenu },
+                    active = showTransferMenu,
+                    size = 52.dp,
+                    iconSize = 21.dp,
+                    modifier = Modifier.testTag("song_detail_transfer_button"),
+                )
+                if (showTransferMenu) {
+                    val density = LocalDensity.current
+                    val yOffsetPx = with(density) { (-12).dp.roundToPx() }
+                    Popup(
+                        alignment = Alignment.TopCenter,
+                        offset = IntOffset(0, yOffsetPx),
+                        onDismissRequest = { showTransferMenu = false },
+                        properties = PopupProperties(focusable = true),
+                    ) {
+                        SongDetailTransferPopover(
+                            onImport = { showTransferMenu = false; onImport() },
+                            onExport = { showTransferMenu = false; onExport() },
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                onClick = onRecord,
+                shape = RoundedCornerShape(Radii.pill),
+                color = c.record,
+                contentColor = c.onAccent,
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .height(52.dp)
+                    .sizeIn(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+                    .testTag("song_detail_record_button")
+                    .semantics { contentDescription = "Record voice" },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = SongPadIcons.Mic,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "Record",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongDetailCaptureActionRail(
+    onLaunchLyrics: () -> Unit,
+    onLaunchPiano: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onRecord: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = SongPadTheme.colors
+    var showTransferMenu by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .navigationBarsPadding()
+            .padding(start = 4.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(Radii.pill),
+            color = c.glassFill,
+            contentColor = c.text,
+            border = BorderStroke(1.dp, c.glassStroke),
+            shadowElevation = if (c.isDark) 4.dp else 8.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SongDetailRailPillButton(
+                    icon = SongPadIcons.Lyrics,
+                    contentDescription = "Record with Lyrics",
+                    onClick = onLaunchLyrics,
+                    modifier = Modifier.testTag("quick_lyrics_button"),
+                )
+                SongDetailRailPillButton(
+                    icon = SongPadIcons.Piano,
+                    contentDescription = "Record with Piano",
+                    onClick = onLaunchPiano,
+                    modifier = Modifier.testTag("quick_piano_button"),
+                )
+                Box {
+                    SongDetailRailPillButton(
+                        icon = Icons.Outlined.ImportExport,
+                        contentDescription = "Import or export song",
+                        active = showTransferMenu,
+                        onClick = { showTransferMenu = !showTransferMenu },
+                        modifier = Modifier.testTag("song_detail_transfer_button"),
+                    )
+                    if (showTransferMenu) {
+                        val density = LocalDensity.current
+                        val xOffsetPx = with(density) { (-206).dp.roundToPx() }
+                        Popup(
+                            alignment = Alignment.CenterStart,
+                            offset = IntOffset(xOffsetPx, 0),
+                            onDismissRequest = { showTransferMenu = false },
+                            properties = PopupProperties(focusable = true),
+                        ) {
+                            SongDetailTransferPopover(
+                                onImport = { showTransferMenu = false; onImport() },
+                                onExport = { showTransferMenu = false; onExport() },
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(
+                    color = c.divider.copy(alpha = 0.55f),
+                    thickness = 0.8.dp,
+                    modifier = Modifier
+                        .width(24.dp)
+                        .padding(vertical = 2.dp),
+                )
+                Surface(
+                    onClick = onRecord,
+                    shape = CircleShape,
+                    color = c.record,
+                    contentColor = c.onAccent,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("song_detail_record_button")
+                        .semantics { contentDescription = "Record voice" },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = SongPadIcons.Mic,
+                            contentDescription = null,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongDetailRailPillButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+) {
+    val c = SongPadTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (active) c.accent100 else Color.Transparent,
+        contentColor = if (active) c.accent800 else c.accent,
+        modifier = modifier
+            .size(42.dp)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SongDetailTransferPopover(
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+) {
+    val c = SongPadTheme.colors
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = c.surface,
+        contentColor = c.text,
+        shadowElevation = if (c.isDark) 6.dp else 10.dp,
+        modifier = Modifier.width(196.dp),
+    ) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onImport)
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Outlined.FileOpen, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(19.dp))
+                Text("Import into song", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium), color = c.text)
+            }
+            HorizontalDivider(color = c.divider.copy(alpha = 0.5f), thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 16.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onExport)
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Outlined.Share, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(19.dp))
+                Text("Export & share", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium), color = c.text)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongDetailDockCircle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    size: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+) {
+    val c = SongPadTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (active) c.accent100 else c.surface,
+        contentColor = if (active) c.accent800 else c.accent,
+        shadowElevation = if (c.isDark) 3.dp else 7.dp,
+        modifier = modifier
+            .size(size)
+            .sizeIn(minWidth = 42.dp, minHeight = 42.dp)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
 /**
  * VLC-inspired underline tab strip: crisp uppercase labels across the full width with a sliding
  * accent indicator bar directly synchronized to the pager offset.
@@ -868,6 +1272,7 @@ private fun SongDetailUnderlineTabs(
     currentPage: Int,
     onSelectTab: (SongDetailTab) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val c = SongPadTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
@@ -888,7 +1293,7 @@ private fun SongDetailUnderlineTabs(
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onSelectTab(tab) }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = if (compact) 8.dp else 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -932,9 +1337,15 @@ private fun HomeTab(
     onSelectTab: (SongDetailTab) -> Unit,
 ) {
     val c = SongPadTheme.colors
+    val isCompactLandscape = rememberIsCompactLandscape()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 2.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(
+            start = Spacing.screen,
+            end = if (isCompactLandscape) 8.dp else Spacing.screen,
+            top = 2.dp,
+            bottom = if (isCompactLandscape) 80.dp else 112.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         item {
@@ -1247,10 +1658,15 @@ private fun TakeList(
         val index = takes.indexOfFirst { it.id == scrollTarget }
         if (index >= 0) { listState.animateScrollToItem(index); onScrolled() }
     }
+    val isCompactLandscape = rememberIsCompactLandscape()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, bottom = if (selectionMode) 24.dp else 96.dp),
+        contentPadding = PaddingValues(
+            start = Spacing.screen,
+            end = if (isCompactLandscape && !selectionMode) 8.dp else Spacing.screen,
+            bottom = if (selectionMode) 24.dp else if (isCompactLandscape) 80.dp else 112.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(takes, key = { it.id }) {
@@ -1333,7 +1749,8 @@ private fun LyricsTab(state: LyricsState, vm: SongDetailViewModel, scrollTarget:
     val doc = state.documentOrNull()
     val scrollState = rememberScrollState()
     val focusManager = LocalFocusManager.current
-    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val isImeVisible = rememberIsImeVisible()
+    val isCompactLandscape = rememberIsCompactLandscape()
 
     var focusedSectionId by remember { mutableStateOf<String?>(null) }
     var lastReturnedSectionId by remember { mutableStateOf<String?>(null) }
@@ -1353,40 +1770,42 @@ private fun LyricsTab(state: LyricsState, vm: SongDetailViewModel, scrollTarget:
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.screen, end = Spacing.screen, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = when {
-                    state is LyricsState.Editing && state.dirtySectionId != null -> "Draft saved locally…"
-                    focusedSectionId != null -> "All changes saved · tap Done or hide keyboard to return to list"
-                    else -> "All changes saved"
-                },
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = if (focusedSectionId != null) c.accent else c.textTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-            )
-            Surface(
-                onClick = {
-                    focusManager.clearFocus()
-                    focusedSectionId = null
-                    vm.beginInsertSection(null)
-                },
-                shape = RoundedCornerShape(Radii.pill),
-                color = c.accent100,
-                contentColor = c.accent800,
+        if (!(isCompactLandscape && isImeVisible && focusedSectionId != null)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = Spacing.screen, end = Spacing.screen, bottom = if (isCompactLandscape) 6.dp else 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "+ Section",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    text = when {
+                        state is LyricsState.Editing && state.dirtySectionId != null -> "Draft saved locally…"
+                        focusedSectionId != null -> "All changes saved · tap Done or hide keyboard to return to list"
+                        else -> "All changes saved"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = if (focusedSectionId != null) c.accent else c.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
+                Surface(
+                    onClick = {
+                        focusManager.clearFocus()
+                        focusedSectionId = null
+                        vm.beginInsertSection(null)
+                    },
+                    shape = RoundedCornerShape(Radii.pill),
+                    color = c.accent100,
+                    contentColor = c.accent800,
+                ) {
+                    Text(
+                        text = "+ Section",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
         if (doc == null || doc.sections.isEmpty()) {
@@ -1447,13 +1866,45 @@ private fun LyricsTab(state: LyricsState, vm: SongDetailViewModel, scrollTarget:
                 }
             }
 
+            val compactLandscapeTyping = isCompactLandscape && isImeVisible && focusedSectionId != null
+            if (compactLandscapeTyping) {
+                val active = sorted.firstOrNull { it.id == focusedSectionId } ?: sorted.first()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.screen, vertical = 4.dp),
+                ) {
+                    key(active.id) {
+                        SectionEditorCard(
+                            section = active,
+                            vm = vm,
+                            isLevitated = true,
+                            dimmed = false,
+                            autoFocus = autoFocusSectionId == active.id,
+                            onAutoFocused = { if (autoFocusSectionId == active.id) autoFocusSectionId = null },
+                            onFocused = { focusedSectionId = active.id },
+                            onDoneEditing = {
+                                lastReturnedSectionId = active.id
+                                focusedSectionId = null
+                                focusManager.clearFocus()
+                            },
+                            canMoveUp = false,
+                            canMoveDown = false,
+                            onMoveUp = {},
+                            onMoveDown = {},
+                            fillAvailableHeight = true,
+                        )
+                    }
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState, enabled = focusedSectionId == null)
                     .padding(
                         start = Spacing.screen,
-                        end = Spacing.screen,
+                        end = if (isCompactLandscape) 8.dp else Spacing.screen,
                         bottom = if (focusedSectionId != null) 12.dp else 96.dp,
                     ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1483,6 +1934,7 @@ private fun LyricsTab(state: LyricsState, vm: SongDetailViewModel, scrollTarget:
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -1553,8 +2005,12 @@ private fun SectionEditorCard(
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    fillAvailableHeight: Boolean = false,
 ) {
     val c = SongPadTheme.colors
+    val isCompactLandscape = rememberIsCompactLandscape()
+    val isImeVisible = rememberIsImeVisible()
+    val compactTyping = isCompactLandscape && isImeVisible && isLevitated
     var text by remember(section.id) { mutableStateOf(section.bodyText) }
     LaunchedEffect(section.bodyText) {
         if (!isLevitated && text != section.bodyText) {
@@ -1563,23 +2019,29 @@ private fun SectionEditorCard(
     }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(autoFocus) {
-        if (autoFocus) {
+        if (autoFocus && !fillAvailableHeight) {
             runCatching { focusRequester.requestFocus() }
             onAutoFocused()
         }
     }
     Surface(
-        shape = RoundedCornerShape(Radii.card),
+        shape = RoundedCornerShape(if (compactTyping) 14.dp else Radii.card),
         color = c.surface,
         border = BorderStroke(if (isLevitated) 1.5.dp else 1.dp, if (isLevitated) c.accent else c.divider),
         shadowElevation = if (isLevitated) 6.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
             .alpha(if (dimmed) 0.45f else 1f),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = if (compactTyping) 12.dp else 16.dp,
+                vertical = if (compactTyping) 8.dp else 14.dp,
+            ),
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = if (compactTyping) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1661,40 +2123,61 @@ private fun SectionEditorCard(
                     }
                 }
             }
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it; vm.editSection(section.id, it) },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = c.text,
-                    fontSize = 15.sp,
-                    lineHeight = 23.sp,
-                ),
-                cursorBrush = SolidColor(c.accent),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                minLines = if (isLevitated) 4 else 2,
-                maxLines = if (isLevitated) 7 else Int.MAX_VALUE,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
-                            onFocused()
+            if (fillAvailableHeight) {
+                AutoScrollingLyricField(
+                    value = text,
+                    onValueChange = { text = it; vm.editSection(section.id, it) },
+                    placeholder = "Type what you hear…",
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = c.text,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                    ),
+                    placeholderColor = c.textTertiary,
+                    cursorColor = c.accent,
+                    autoFocus = autoFocus,
+                    onAutoFocused = onAutoFocused,
+                    onFocusChanged = { focused -> if (focused) onFocused() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+            } else {
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it; vm.editSection(section.id, it) },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = c.text,
+                        fontSize = 15.sp,
+                        lineHeight = 23.sp,
+                    ),
+                    cursorBrush = SolidColor(c.accent),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    minLines = if (isLevitated) 4 else 2,
+                    maxLines = if (isLevitated) 7 else Int.MAX_VALUE,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                onFocused()
+                            }
+                        },
+                    decorationBox = { innerTextField ->
+                        Box(Modifier.fillMaxWidth()) {
+                            if (text.isEmpty()) {
+                                Text(
+                                    text = "Type what you hear…",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                                    color = c.textTertiary,
+                                )
+                            }
+                            innerTextField()
                         }
                     },
-                decorationBox = { innerTextField ->
-                    Box(Modifier.fillMaxWidth()) {
-                        if (text.isEmpty()) {
-                            Text(
-                                text = "Type what you hear…",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
-                                color = c.textTertiary,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
-            )
+                )
+            }
         }
     }
 }
