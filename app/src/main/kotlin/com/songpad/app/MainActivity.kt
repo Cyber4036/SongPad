@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -253,8 +254,8 @@ fun SongPadApp(viewModel: MainViewModel) {
             )
             AnimatedVisibility(
                 visible = current.isTopLevel && showBottomBar,
-                enter = slideInVertically(tween(150), initialOffsetY = { it }) + fadeIn(tween(150)),
-                exit = slideOutVertically(tween(150), targetOffsetY = { it }) + fadeOut(tween(150)),
+                enter = slideInVertically(tween(260, easing = FastOutSlowInEasing), initialOffsetY = { it }) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                exit = slideOutVertically(tween(220, easing = FastOutSlowInEasing), targetOffsetY = { it }) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 SongPadBottomBar(

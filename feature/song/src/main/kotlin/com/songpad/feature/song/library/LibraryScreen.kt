@@ -9,6 +9,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -102,6 +113,7 @@ import com.songpad.core.ui.components.HeaderActionCluster
 import com.songpad.core.ui.components.ImportBottomSheet
 import com.songpad.core.ui.components.InlineDisclosure
 import com.songpad.core.ui.components.PrimaryButton
+import com.songpad.core.ui.components.RecordButton
 import com.songpad.core.ui.components.RibbonPlayer
 import com.songpad.core.ui.components.SecondaryButton
 import com.songpad.core.ui.components.SectionHeader
@@ -154,6 +166,19 @@ fun LibraryScreen(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val isSearchActive = searchExpanded || query.isNotEmpty()
     val shouldShowBottomDock = !state.isTakeSelectionMode && state.nowPlaying == null
+    // Preserve the last NowPlaying so the playback bar smoothly animates out when dismissed.
+    var lastNowPlaying by remember { mutableStateOf<NowPlaying?>(null) }
+    if (state.nowPlaying != null) {
+        lastNowPlaying = state.nowPlaying
+    }
+    LaunchedEffect(state.nowPlaying) {
+        if (state.nowPlaying != null) {
+            viewModel.ensureTakePlaybackAssetsLoaded(state.nowPlaying!!.take)
+        }
+    }
+    DisposableEffect(state.nowPlaying?.take?.id) {
+        onDispose { viewModel.stopPianoAudition() }
+    }
 
     LaunchedEffect(shouldShowBottomDock) {
         onBottomBarVisibilityChange(shouldShowBottomDock)
@@ -209,128 +234,167 @@ fun LibraryScreen(
                 placeholder = "Search songs, lyrics, notes",
             )
 
-            if (query.trim().isNotEmpty()) {
-                InlineSearchResultsList(
-                    query = query.trim(),
-                    results = searchResults,
-                    onOpenSong = onOpenSong,
-                    onOpenLyrics = onOpenLyrics,
-                    onOpenStandaloneLyrics = { docId -> viewModel.openStandaloneLyrics(docId) },
-                    onOpenNotes = onOpenNotes,
-                    onOpenTakes = onOpenTakes,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                RecoveryBanner(recovery, viewModel)
-                LibraryFilterSortRow(
-                    selectedFilter = state.filter,
-                    sortOrder = state.sortOrder,
-                    onOpenSort = viewModel::openSortSheet,
-                    onSelectFilter = viewModel::setFilter,
-                )
-                (state.disclosure as? QualityDisclosureState.FirstSaveDisclosure)?.let {
-                    InlineDisclosure(
-                        text = "Recording in Standard quality. Lossless uses about 3× the space and applies to new recordings only.",
-                        actionLabel = "Change →",
-                        onAction = onOpenSettings,
-                        onDismiss = viewModel::dismissDisclosure,
-                        modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs),
-                    )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    if (query.trim().isNotEmpty()) {
+                        InlineSearchResultsList(
+                            query = query.trim(),
+                            results = searchResults,
+                            onOpenSong = onOpenSong,
+                            onOpenLyrics = onOpenLyrics,
+                            onOpenStandaloneLyrics = { docId -> viewModel.openStandaloneLyrics(docId) },
+                            onOpenNotes = onOpenNotes,
+                            onOpenTakes = onOpenTakes,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        RecoveryBanner(recovery, viewModel)
+                        LibraryFilterSortRow(
+                            selectedFilter = state.filter,
+                            sortOrder = state.sortOrder,
+                            onOpenSort = viewModel::openSortSheet,
+                            onSelectFilter = viewModel::setFilter,
+                        )
+                        (state.disclosure as? QualityDisclosureState.FirstSaveDisclosure)?.let {
+                            InlineDisclosure(
+                                text = "Recording in Standard quality. Lossless uses about 3× the space and applies to new recordings only.",
+                                actionLabel = "Change →",
+                                onAction = onOpenSettings,
+                                onDismiss = viewModel::dismissDisclosure,
+                                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs),
+                            )
+                        }
+                        state.playbackError?.let { errorMsg ->
+                            PlaybackErrorBanner(
+                                message = errorMsg,
+                                onDismiss = viewModel::dismissPlaybackError,
+                                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs),
+                            )
+                        }
+                        when (val s = state) {
+                            is LibraryState.Loading -> Unit
+                            is LibraryState.EmptyLibrary -> EmptyLibraryState(
+                                onStartRecording = onRecord,
+                                modifier = Modifier.weight(1f),
+                            )
+                            is LibraryState.Populated -> SongList(
+                                songs = s.songs,
+                                unassigned = s.unassignedTakes,
+                                unassignedLyrics = s.unassignedLyrics,
+                                nowPlaying = s.nowPlaying,
+                                filter = s.filter,
+                                activeReminderSongIds = s.activeReminderSongIds,
+                                isTakeSelectionMode = s.isTakeSelectionMode,
+                                selectedTakeIds = s.selectedTakeIds,
+                                onOpenSong = onOpenSong,
+                                vm = viewModel,
+                                modifier = Modifier.weight(1f),
+                            )
+                            is LibraryState.Filtered -> SongList(
+                                songs = s.songs,
+                                unassigned = s.unassignedTakes,
+                                unassignedLyrics = s.unassignedLyrics,
+                                nowPlaying = s.nowPlaying,
+                                filter = s.filter,
+                                activeReminderSongIds = s.activeReminderSongIds,
+                                isTakeSelectionMode = s.isTakeSelectionMode,
+                                selectedTakeIds = s.selectedTakeIds,
+                                onOpenSong = onOpenSong,
+                                vm = viewModel,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
-                state.playbackError?.let { errorMsg ->
-                    PlaybackErrorBanner(
-                        message = errorMsg,
-                        onDismiss = viewModel::dismissPlaybackError,
-                        modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs),
-                    )
-                }
-                when (val s = state) {
-                    is LibraryState.Loading -> Unit
-                    is LibraryState.EmptyLibrary -> EmptyLibraryState(
-                        onStartRecording = onRecord,
-                        modifier = Modifier.weight(1f),
-                    )
-                    is LibraryState.Populated -> SongList(
-                        songs = s.songs,
-                        unassigned = s.unassignedTakes,
-                        unassignedLyrics = s.unassignedLyrics,
-                        nowPlaying = s.nowPlaying,
-                        filter = s.filter,
-                        activeReminderSongIds = s.activeReminderSongIds,
-                        isTakeSelectionMode = s.isTakeSelectionMode,
-                        selectedTakeIds = s.selectedTakeIds,
-                        onOpenSong = onOpenSong,
-                        vm = viewModel,
-                        modifier = Modifier.weight(1f),
-                    )
-                    is LibraryState.Filtered -> SongList(
-                        songs = s.songs,
-                        unassigned = s.unassignedTakes,
-                        unassignedLyrics = s.unassignedLyrics,
-                        nowPlaying = s.nowPlaying,
-                        filter = s.filter,
-                        activeReminderSongIds = s.activeReminderSongIds,
-                        isTakeSelectionMode = s.isTakeSelectionMode,
-                        selectedTakeIds = s.selectedTakeIds,
-                        onOpenSong = onOpenSong,
-                        vm = viewModel,
-                        modifier = Modifier.weight(1f),
+
+                // Floating quick-record FAB above the playback bar so users can capture new ideas while listening.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = state.nowPlaying != null && !state.isTakeSelectionMode,
+                    enter = scaleIn(
+                        initialScale = 0.78f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                    ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                    exit = scaleOut(
+                        targetScale = 0.78f,
+                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 12.dp),
+                ) {
+                    RecordButton(
+                        isRecording = false,
+                        onClick = onRecord,
+                        size = 56.dp,
+                        haloWidth = 4.dp,
+                        modifier = Modifier.testTag("playback_quick_record_fab"),
                     )
                 }
             }
 
-            if (state.isTakeSelectionMode) {
-                BatchTakeSelectionBottomBar(
-                    selectedCount = state.selectedTakeIds.size,
-                    onCancel = viewModel::exitTakeSelectionMode,
-                    onDelete = viewModel::requestDeleteSelectedTakes,
-                )
-            } else {
-                state.nowPlaying?.let { np ->
-                    LaunchedEffect(np.take.id) {
-                        viewModel.ensureTakePlaybackAssetsLoaded(np.take)
-                    }
-                    DisposableEffect(np.take.id) {
-                        onDispose { viewModel.stopPianoAudition() }
-                    }
-                    val isPianoTake = np.take.type == TakeType.PIANO ||
-                        np.take.type == TakeType.VOICE_PIANO ||
-                        np.pianoTimeline.isNotEmpty
-                    if (isPianoTake) {
-                        PianoPlaybackDock(
-                            title = np.take.name,
-                            timeline = np.pianoTimeline,
-                            isPlaying = np.isPlaying,
-                            positionMs = np.positionMs,
-                            durationMs = np.durationMs,
-                            progress = np.progress,
-                            peaks = np.peaks,
-                            onPlayPause = { viewModel.togglePlayPause(np.take) },
-                            onSeek = viewModel::seekTo,
-                            onDismiss = viewModel::dismissPlayer,
-                            onSaveToNotes = {
-                                val text = np.pianoTimeline.formatForSongNote(np.take.name)
-                                if (text.isNotBlank()) {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("Piano Notes", text))
-                                }
-                            },
-                            saveToNotesFeedback = "Copied ✓",
-                            onAuditionNote = viewModel::auditionPianoNote,
-                            onStopAudition = viewModel::stopPianoAudition,
-                        )
-                    } else {
-                        RibbonPlayer(
-                            title = np.take.name,
-                            subtitle = np.take.type.label(),
-                            isPlaying = np.isPlaying,
-                            progress = np.progress,
-                            positionLabel = "${DurationFormat.mmss(np.positionMs)} / ${DurationFormat.mmss(np.durationMs)}",
-                            peaks = np.peaks,
-                            onPlayPause = { viewModel.togglePlayPause(np.take) },
-                            onSeek = viewModel::seekTo,
-                            onDismiss = viewModel::dismissPlayer,
-                        )
+            AnimatedVisibility(
+                visible = state.isTakeSelectionMode || state.nowPlaying != null,
+                enter = slideInVertically(
+                    animationSpec = tween(260, easing = FastOutSlowInEasing),
+                    initialOffsetY = { it },
+                ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                exit = slideOutVertically(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    targetOffsetY = { it },
+                ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
+            ) {
+                if (state.isTakeSelectionMode) {
+                    BatchTakeSelectionBottomBar(
+                        selectedCount = state.selectedTakeIds.size,
+                        onCancel = viewModel::exitTakeSelectionMode,
+                        onDelete = viewModel::requestDeleteSelectedTakes,
+                    )
+                } else {
+                    val np = state.nowPlaying ?: lastNowPlaying
+                    if (np != null) {
+                        val isPianoTake = np.take.type == TakeType.PIANO ||
+                            np.take.type == TakeType.VOICE_PIANO ||
+                            np.pianoTimeline.isNotEmpty
+                        if (isPianoTake) {
+                            PianoPlaybackDock(
+                                title = np.take.name,
+                                timeline = np.pianoTimeline,
+                                isPlaying = np.isPlaying,
+                                positionMs = np.positionMs,
+                                durationMs = np.durationMs,
+                                progress = np.progress,
+                                peaks = np.peaks,
+                                onPlayPause = { viewModel.togglePlayPause(np.take) },
+                                onSeek = viewModel::seekTo,
+                                onDismiss = viewModel::dismissPlayer,
+                                onSaveToNotes = {
+                                    val text = np.pianoTimeline.formatForSongNote(np.take.name)
+                                    if (text.isNotBlank()) {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("Piano Notes", text))
+                                    }
+                                },
+                                saveToNotesFeedback = "Copied ✓",
+                                onAuditionNote = viewModel::auditionPianoNote,
+                                onStopAudition = viewModel::stopPianoAudition,
+                            )
+                        } else {
+                            RibbonPlayer(
+                                title = np.take.name,
+                                subtitle = np.take.type.label(),
+                                isPlaying = np.isPlaying,
+                                progress = np.progress,
+                                positionLabel = "${DurationFormat.mmss(np.positionMs)} / ${DurationFormat.mmss(np.durationMs)}",
+                                peaks = np.peaks,
+                                onPlayPause = { viewModel.togglePlayPause(np.take) },
+                                onSeek = viewModel::seekTo,
+                                onDismiss = viewModel::dismissPlayer,
+                            )
+                        }
                     }
                 }
             }
@@ -1298,13 +1362,23 @@ private fun SongList(
 ) {
     val c = SongPadTheme.colors
     val allUnfiledSelected = unassigned.isNotEmpty() && unassigned.all { it.id in selectedTakeIds }
+    val targetBottomPadding = when {
+        isTakeSelectionMode -> 16.dp
+        nowPlaying != null -> 84.dp
+        else -> 112.dp
+    }
+    val bottomPadding by animateDpAsState(
+        targetValue = targetBottomPadding,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "song_list_bottom_padding",
+    )
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
             start = Spacing.screen,
             end = Spacing.screen,
             top = 4.dp,
-            bottom = if (nowPlaying == null && !isTakeSelectionMode) 112.dp else 16.dp,
+            bottom = bottomPadding,
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
     ) {
