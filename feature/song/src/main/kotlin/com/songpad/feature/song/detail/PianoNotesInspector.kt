@@ -142,13 +142,21 @@ fun PianoPlaybackDock(
 
     val positionLabel = "${DurationFormat.mmss(positionMs)} / ${DurationFormat.mmss(durationMs)}"
 
-    Column(
+    val shape = RoundedCornerShape(if (isMinimized) 26.dp else 24.dp)
+
+    Surface(
+        shape = shape,
+        color = c.glassFill,
+        contentColor = c.text,
+        border = BorderStroke(1.dp, c.glassStroke),
+        shadowElevation = 8.dp,
+        tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .background(c.surface)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("piano_playback_dock"),
     ) {
-        HorizontalDivider(thickness = 1.dp, color = c.divider)
+        Column(modifier = Modifier.fillMaxWidth()) {
 
         AnimatedContent(
             targetState = isMinimized,
@@ -348,6 +356,7 @@ fun PianoPlaybackDock(
                     modifier = Modifier.size(16.dp),
                 )
             }
+        }
         }
     }
 }
