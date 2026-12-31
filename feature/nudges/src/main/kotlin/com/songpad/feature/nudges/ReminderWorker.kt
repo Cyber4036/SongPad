@@ -52,7 +52,8 @@ class ReminderWorker @AssistedInject constructor(
         val row = history.firstOrNull { it.id == reminderId && !it.meta.deleted } ?: return Result.success()
         if (row.isRead) return Result.success()
 
-        val targetExists = nudges.targetExists(row.targetSongId, row.targetTakeId)
+        val isStandalone = row.targetSongId == null && row.targetTakeId == null
+        val targetExists = isStandalone || nudges.targetExists(row.targetSongId, row.targetTakeId)
         if (!targetExists) {
             nudges.markRead(row.id)
             return Result.success()

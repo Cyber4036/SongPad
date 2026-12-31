@@ -50,9 +50,14 @@ import com.songpad.app.navigation.isTopLevel
 import com.songpad.app.settings.SettingsScreen
 import com.songpad.core.model.data.NudgeRepository
 import com.songpad.core.model.data.SettingsRepository
+import com.songpad.core.model.nudge.NudgeCandidate
+import com.songpad.core.model.nudge.NudgeKind
 import com.songpad.core.model.nudge.ReminderCodec
 import com.songpad.core.model.nudge.ReminderItem
+import com.songpad.core.model.nudge.ReminderPreset
+import com.songpad.core.model.nudge.ReminderScheduler
 import com.songpad.core.model.nudge.ReminderSummary
+import com.songpad.core.model.time.Clock
 import com.songpad.core.ui.components.ReminderSheetItem
 import com.songpad.core.ui.components.RemindersSheet
 import com.songpad.core.ui.theme.SongPadTheme
@@ -81,6 +86,8 @@ class MainViewModel @Inject constructor(
     settings: SettingsRepository,
     private val deepLinks: DeepLinkResolver,
     private val nudges: NudgeRepository,
+    private val reminderScheduler: ReminderScheduler,
+    private val clock: Clock,
 ) : ViewModel() {
 
     val themeVariant: StateFlow<String?> = settings.themeVariant.stateIn(
@@ -118,12 +125,40 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun markReminderRead(id: String) = viewModelScope.launch { nudges.markRead(id) }
+    fun markReminderRead(id: String) = viewModelScope.launch {
+        reminderScheduler.cancel(id)
+        nudges.markRead(id)
+    }
 
     fun markAllRemindersRead() = viewModelScope.launch {
         reminderSummary.value.dueReminders
             .filterNot { it.isRead }
-            .forEach { nudges.markRead(it.id) }
+            .forEach {
+                reminderScheduler.cancel(it.id)
+                nudges.markRead(it.id)
+            }
+    }
+
+    fun createCustomReminder(title: String, preset: ReminderPreset) = viewModelScope.launch {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return@launch
+        val now = clock.nowMillis()
+        val dueAtMillis = now + preset.offsetMillis
+        val message = when (preset) {
+            ReminderPreset.LATER_TODAY -> "Reminder set for later today."
+            ReminderPreset.TOMORROW -> "Reminder set for tomorrow."
+            ReminderPreset.IN_3_DAYS -> "Reminder set for 3 days from now."
+        }
+        val candidate = NudgeCandidate(
+            kind = NudgeKind.USER_REMINDER,
+            targetSongId = null,
+            targetTakeId = null,
+            songName = cleanTitle,
+        )
+        nudges.record(candidate, cleanTitle, ReminderCodec.encodeBody(dueAtMillis, preset, message))
+            .onSuccess { recorded ->
+                reminderScheduler.schedule(ReminderCodec.toReminderItem(recorded, now))
+            }
     }
 }
 
@@ -286,6 +321,12 @@ fun SongPadApp(viewModel: MainViewModel) {
                 { viewModel.markAllRemindersRead() }
             } else {
                 null
+            },
+            presets = ReminderPreset.entries.map { it.name to it.label },
+            onCreateCustomReminder = { title, presetName ->
+                ReminderPreset.entries.firstOrNull { it.name == presetName }?.let { preset ->
+                    viewModel.createCustomReminder(title, preset)
+                }
             },
         )
     }

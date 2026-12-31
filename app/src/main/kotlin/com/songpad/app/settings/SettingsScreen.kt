@@ -341,7 +341,7 @@ internal fun SettingsContent(
                     },
                 )
             }
-            SettingsHelperCaption("Notifications only fire for reminders you set on a song or take.")
+            SettingsHelperCaption("Notifications fire for reminders you create or set on a song or take.")
 
             SettingsSectionLabel("Audio & storage")
             val lossless = state.qualityMode == QualityMode.LOSSLESS
