@@ -8,6 +8,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -75,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -336,99 +347,186 @@ fun SongDetailScreen(
                         }
                     }
 
-                    Box(Modifier.weight(1f)) {
-                    when (s.tab) {
-                        SongDetailTab.HOME -> HomeTab(
-                            s = s,
-                            vm = viewModel,
-                            onSelectTab = viewModel::selectTab,
-                        )
-                        SongDetailTab.LYRICS -> LyricsTab(
-                            state = s.lyrics,
-                            vm = viewModel,
-                            scrollTarget = scrollTarget,
-                            onScrolled = { scrollTarget = null },
-                        )
-                        SongDetailTab.TAKES -> TakesTab(
-                            state = s.takes,
-                            vm = viewModel,
-                            onRecord = { onRecord(s.song.id) },
-                            scrollTarget = scrollTarget,
-                            onScrolled = { scrollTarget = null },
-                            selectionMode = s.isTakeSelectionMode,
-                            selectedTakeIds = s.selectedTakeIds,
-                        )
-                        SongDetailTab.NOTES -> NotesTab(
-                            state = s.notes,
-                            vm = viewModel,
-                            sections = s.lyrics.documentOrNull()?.sections.orEmpty(),
-                            takes = s.takes.takesOrEmpty(),
-                            nowPlaying = s.nowPlaying,
-                            scrollTarget = scrollTarget,
-                            onScrolled = { scrollTarget = null },
-                            onNavigateToRef = ::navigateToRef,
+                    var lastNowPlaying by remember { mutableStateOf<NowPlaying?>(null) }
+                    if (s.nowPlaying != null) {
+                        lastNowPlaying = s.nowPlaying
+                    }
+                    LaunchedEffect(s.nowPlaying?.take?.id) {
+                        val np = s.nowPlaying ?: return@LaunchedEffect
+                        viewModel.ensureTakePlaybackAssetsLoaded(np.take)
+                    }
+                    DisposableEffect(s.nowPlaying?.take?.id) {
+                        onDispose { viewModel.stopPianoAudition() }
+                    }
+
+                    val showSelectionBar = s.isTakeSelectionMode && s.tab == SongDetailTab.TAKES
+                    val showPlaybackOverlay = s.nowPlaying != null && !showSelectionBar
+                    val showQuickRecordFab = s.tab != SongDetailTab.NOTES && !isImeVisible && !showSelectionBar
+
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (s.tab) {
+                            SongDetailTab.HOME -> HomeTab(
+                                s = s,
+                                vm = viewModel,
+                                onSelectTab = viewModel::selectTab,
+                            )
+                            SongDetailTab.LYRICS -> LyricsTab(
+                                state = s.lyrics,
+                                vm = viewModel,
+                                scrollTarget = scrollTarget,
+                                onScrolled = { scrollTarget = null },
+                            )
+                            SongDetailTab.TAKES -> TakesTab(
+                                state = s.takes,
+                                vm = viewModel,
+                                onRecord = { onRecord(s.song.id) },
+                                scrollTarget = scrollTarget,
+                                onScrolled = { scrollTarget = null },
+                                selectionMode = s.isTakeSelectionMode,
+                                selectedTakeIds = s.selectedTakeIds,
+                            )
+                            SongDetailTab.NOTES -> NotesTab(
+                                state = s.notes,
+                                vm = viewModel,
+                                sections = s.lyrics.documentOrNull()?.sections.orEmpty(),
+                                takes = s.takes.takesOrEmpty(),
+                                nowPlaying = s.nowPlaying,
+                                scrollTarget = scrollTarget,
+                                onScrolled = { scrollTarget = null },
+                                onNavigateToRef = ::navigateToRef,
+                            )
+                        }
+
+                        // Floating playback bar + quick-record FAB overlaid with the same soft vertical
+                        // gradient backdrop as LibraryScreen so scrolled content glides visibly underneath.
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showPlaybackOverlay,
+                            enter = slideInVertically(
+                                animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                initialOffsetY = { it / 2 },
+                            ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                            exit = slideOutVertically(
+                                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                targetOffsetY = { it / 2 },
+                            ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color.Transparent,
+                                            0.35f to c.bg.copy(alpha = 0.25f),
+                                            0.72f to c.bg.copy(alpha = 0.68f),
+                                            1.0f to c.bg.copy(alpha = 0.94f),
+                                        ),
+                                    )
+                                    .padding(top = 18.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(end = 18.dp, bottom = 2.dp),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) {
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = showPlaybackOverlay && showQuickRecordFab,
+                                        enter = scaleIn(
+                                            initialScale = 0.78f,
+                                            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                        ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                                        exit = scaleOut(
+                                            targetScale = 0.78f,
+                                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                        ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
+                                    ) {
+                                        RecordButton(
+                                            isRecording = false,
+                                            onClick = { onRecord(s.song.id) },
+                                            size = Dimens.recordFabDetail,
+                                            haloWidth = 4.dp,
+                                            modifier = Modifier.testTag("song_detail_playback_record_fab"),
+                                        )
+                                    }
+                                }
+
+                                val np = s.nowPlaying ?: lastNowPlaying
+                                if (np != null) {
+                                    val isPianoTake = np.take.type == TakeType.PIANO ||
+                                        np.take.type == TakeType.VOICE_PIANO ||
+                                        np.pianoTimeline.isNotEmpty
+                                    if (isPianoTake) {
+                                        PianoPlaybackDock(
+                                            title = np.take.name,
+                                            timeline = np.pianoTimeline,
+                                            isPlaying = np.isPlaying,
+                                            positionMs = np.positionMs,
+                                            durationMs = np.durationMs,
+                                            progress = np.progress,
+                                            peaks = np.peaks,
+                                            onPlayPause = { viewModel.togglePlayPause(np.take) },
+                                            onSeek = viewModel::seekTo,
+                                            onDismiss = viewModel::dismissPlayer,
+                                            onSaveToNotes = { viewModel.savePianoNotesToSongNotes(np.take, np.pianoTimeline) },
+                                            saveToNotesFeedback = "Saved ✓",
+                                            onAuditionNote = viewModel::auditionPianoNote,
+                                            onStopAudition = viewModel::stopPianoAudition,
+                                        )
+                                    } else {
+                                        RibbonPlayer(
+                                            title = np.take.name,
+                                            subtitle = np.take.type.label(),
+                                            isPlaying = np.isPlaying,
+                                            progress = np.progress,
+                                            positionLabel = "${DurationFormat.mmss(np.positionMs)} / ${DurationFormat.mmss(np.durationMs)}",
+                                            peaks = np.peaks,
+                                            onPlayPause = { viewModel.togglePlayPause(np.take) },
+                                            onSeek = viewModel::seekTo,
+                                            onDismiss = viewModel::dismissPlayer,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = showSelectionBar,
+                        enter = slideInVertically(
+                            animationSpec = tween(260, easing = FastOutSlowInEasing),
+                            initialOffsetY = { it },
+                        ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                        exit = slideOutVertically(
+                            animationSpec = tween(220, easing = FastOutSlowInEasing),
+                            targetOffsetY = { it },
+                        ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
+                    ) {
+                        BatchTakeSelectionBottomBar(
+                            selectedCount = s.selectedTakeIds.size,
+                            onCancel = viewModel::exitTakeSelectionMode,
+                            onDelete = viewModel::requestDeleteSelectedTakes,
                         )
                     }
                 }
 
-                if (s.isTakeSelectionMode && s.tab == SongDetailTab.TAKES) {
-                    BatchTakeSelectionBottomBar(
-                        selectedCount = s.selectedTakeIds.size,
-                        onCancel = viewModel::exitTakeSelectionMode,
-                        onDelete = viewModel::requestDeleteSelectedTakes,
-                    )
-                } else {
-                    s.nowPlaying?.let { np ->
-                        LaunchedEffect(np.take.id) {
-                            viewModel.ensureTakePlaybackAssetsLoaded(np.take)
-                        }
-                        DisposableEffect(np.take.id) {
-                            onDispose { viewModel.stopPianoAudition() }
-                        }
-                        val isPianoTake = np.take.type == TakeType.PIANO ||
-                            np.take.type == TakeType.VOICE_PIANO ||
-                            np.pianoTimeline.isNotEmpty
-                        if (isPianoTake) {
-                            PianoPlaybackDock(
-                                title = np.take.name,
-                                timeline = np.pianoTimeline,
-                                isPlaying = np.isPlaying,
-                                positionMs = np.positionMs,
-                                durationMs = np.durationMs,
-                                progress = np.progress,
-                                peaks = np.peaks,
-                                onPlayPause = { viewModel.togglePlayPause(np.take) },
-                                onSeek = viewModel::seekTo,
-                                onDismiss = viewModel::dismissPlayer,
-                                onSaveToNotes = { viewModel.savePianoNotesToSongNotes(np.take, np.pianoTimeline) },
-                                saveToNotesFeedback = "Saved ✓",
-                                onAuditionNote = viewModel::auditionPianoNote,
-                                onStopAudition = viewModel::stopPianoAudition,
-                            )
-                        } else {
-                            RibbonPlayer(
-                                title = np.take.name,
-                                subtitle = np.take.type.label(),
-                                isPlaying = np.isPlaying,
-                                progress = np.progress,
-                                positionLabel = "${DurationFormat.mmss(np.positionMs)} / ${DurationFormat.mmss(np.durationMs)}",
-                                peaks = np.peaks,
-                                onPlayPause = { viewModel.togglePlayPause(np.take) },
-                                onSeek = viewModel::seekTo,
-                                onDismiss = viewModel::dismissPlayer,
-                            )
-                        }
-                    }
-                }
-            }
-
-                // Persistent Record FAB + Quick-Launch Lyrics/Piano stack on Song Detail (hidden on Notes tab, when RibbonPlayer is open, when keyboard is open, or during take batch selection)
+                // Persistent Record FAB + Quick-Launch Lyrics/Piano stack on Song Detail when no player is open
                 val fabVisible = s.tab != SongDetailTab.NOTES && s.nowPlaying == null && !isImeVisible && !s.isTakeSelectionMode
-                if (fabVisible) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = fabVisible,
+                    enter = scaleIn(
+                        initialScale = 0.85f,
+                        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
+                    ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                    exit = scaleOut(
+                        targetScale = 0.85f,
+                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 18.dp),
+                ) {
                     Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 18.dp, bottom = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
