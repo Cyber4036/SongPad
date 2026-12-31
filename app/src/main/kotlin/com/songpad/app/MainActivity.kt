@@ -6,6 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -148,6 +154,7 @@ fun SongPadApp(viewModel: MainViewModel) {
     val reminderSummary by viewModel.reminderSummary.collectAsStateWithLifecycle()
     var showRemindersSheet by rememberSaveable { mutableStateOf(false) }
     var importRequestCount by rememberSaveable { mutableIntStateOf(0) }
+    var showBottomBar by rememberSaveable { mutableStateOf(true) }
 
     fun push(key: NavKey) { backStack.add(key) }
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
@@ -195,6 +202,7 @@ fun SongPadApp(viewModel: MainViewModel) {
                             onOpenLyrics = { songId, sectionId -> push(SongDetailKey(songId, SongDetailTab.LYRICS.name, sectionId)) },
                             onOpenNotes = { songId, noteId -> push(SongDetailKey(songId, SongDetailTab.NOTES.name, noteId)) },
                             onOpenTakes = { songId, takeId -> push(SongDetailKey(songId, SongDetailTab.TAKES.name, takeId)) },
+                            onBottomBarVisibilityChange = { visible -> showBottomBar = visible },
                         )
                     }
                     entry<RecordKey> { key ->
@@ -243,7 +251,12 @@ fun SongPadApp(viewModel: MainViewModel) {
                     }
                 },
             )
-            if (current.isTopLevel) {
+            AnimatedVisibility(
+                visible = current.isTopLevel && showBottomBar,
+                enter = slideInVertically(tween(150), initialOffsetY = { it }) + fadeIn(tween(150)),
+                exit = slideOutVertically(tween(150), targetOffsetY = { it }) + fadeOut(tween(150)),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
                 SongPadBottomBar(
                     onLyrics = { push(RecordKey(songId = null, initialType = "VOICE", autoStart = false, openLyrics = true)) },
                     onPiano = { push(RecordKey(songId = null, initialType = "PIANO", autoStart = false, openLyrics = false)) },
@@ -251,7 +264,6 @@ fun SongPadApp(viewModel: MainViewModel) {
                     onImportFile = { importRequestCount++ },
                     onExportBackup = { push(SettingsKey) },
                     onShareTakes = { push(SettingsKey) },
-                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
         }

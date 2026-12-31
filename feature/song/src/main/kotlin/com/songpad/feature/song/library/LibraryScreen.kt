@@ -141,6 +141,7 @@ fun LibraryScreen(
     onOpenLyrics: (songId: String, sectionId: String) -> Unit = { songId, _ -> onOpenSong(songId) },
     onOpenNotes: (songId: String, noteId: String) -> Unit = { songId, _ -> onOpenSong(songId) },
     onOpenTakes: (songId: String, takeId: String) -> Unit = { songId, _ -> onOpenSong(songId) },
+    onBottomBarVisibilityChange: (Boolean) -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -152,6 +153,14 @@ fun LibraryScreen(
 
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val isSearchActive = searchExpanded || query.isNotEmpty()
+    val shouldShowBottomDock = !state.isTakeSelectionMode && state.nowPlaying == null
+
+    LaunchedEffect(shouldShowBottomDock) {
+        onBottomBarVisibilityChange(shouldShowBottomDock)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onBottomBarVisibilityChange(true) }
+    }
 
     BackHandler(enabled = state.isTakeSelectionMode) { viewModel.exitTakeSelectionMode() }
     BackHandler(enabled = isSearchActive) {
@@ -1291,7 +1300,12 @@ private fun SongList(
     val allUnfiledSelected = unassigned.isNotEmpty() && unassigned.all { it.id in selectedTakeIds }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 4.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(
+            start = Spacing.screen,
+            end = Spacing.screen,
+            top = 4.dp,
+            bottom = if (nowPlaying == null && !isTakeSelectionMode) 112.dp else 16.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
     ) {
         if ((unassigned.isNotEmpty() || unassignedLyrics.isNotEmpty()) && filter == LibraryFilter.ALL) {
