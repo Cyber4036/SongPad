@@ -49,6 +49,7 @@ import com.songpad.core.model.nudge.ReminderSummary
 import com.songpad.core.ui.components.ReminderSheetItem
 import com.songpad.core.ui.components.RemindersSheet
 import com.songpad.core.ui.theme.SongPadTheme
+import com.songpad.core.ui.theme.ThemePreference
 import com.songpad.core.ui.theme.ThemeVariant
 import com.songpad.feature.capture.ui.RecordScreen
 import com.songpad.feature.export.ui.ExportScreen
@@ -130,8 +131,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeName by viewModel.themeVariant.collectAsStateWithLifecycle()
             val dark = isSystemInDarkTheme()
-            val variant = ThemeVariant.fromName(themeName)
-            SongPadTheme(variant = variant, darkTheme = variant?.isDark ?: dark) { SongPadApp(viewModel) }
+            val variant = ThemePreference.fromStorageValue(themeName).resolve(dark)
+            SongPadTheme(variant = variant, darkTheme = variant.isDark) { SongPadApp(viewModel) }
         }
     }
 

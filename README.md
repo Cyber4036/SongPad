@@ -24,12 +24,13 @@ SongPad is **not** a digital audio workstation (DAW), multi-track production sui
 - **Song Projects & Workspaces**: Group takes, lyrics, and notes into Songs with statuses (`ongoing`, `finished`, `archived`) and favorites.
 - **Modular Lyrics & Tagged Sections**: Section-based lyric editor (Verse, Chorus, Bridge, Pre-Chorus, Outro, etc.) with drag-and-drop reordering and autosave.
 - **Contextual Notes**: Rich text and scratch notes associated with songs, with support for quick voice notes.
-- **Fast Full-Text Search**: Powered by SQLite FTS5 with `bm25` ranking and prefix matching, querying songs, lyrics, notes, and take names instantaneously.
-- **Gentle Nudges**: Coarse-cadence, non-guilt-inducing local notifications (`WorkManager`) prompting the songwriter to revisit unfinished ideas.
-- **Comprehensive Export**: Standalone audio export (M4A, FLAC, WAV, and MP3 via embedded NDK LAME encoder) and complete Project Zip bundles containing audio stems, MIDI files, lyrics, and machine-readable `song.json` metadata.
-- **Dual-Personality Theme System**:
-  - **SongPad**: Organic, warm, tactile (Light: `#F5EAD8` / Dark: `#1B1815`)
-  - **MelodyStudio**: Electric, vibrant, sleek (Light: `#E9E0FA` / Dark: `#0D0718`)
+- **Fast Full-Text Search**: Powered by SQLite FTS5 with `bm25` ranking and prefix matching, querying songs, lyrics, notes, and take names instantaneously (with expandable in-Library search bar and dedicated Search screen).
+- **User-Controlled Reminders**: Offline local notifications scheduled via `WorkManager` (`ReminderWorker`) for reminders you explicitly set on a song or take, surfaced in the in-app Reminders sheet and Library badges (`AlarmManager` is forbidden).
+- **Comprehensive Export & Import**: Standalone audio export (M4A, FLAC, WAV, and MP3 via embedded NDK LAME encoder), complete Project Zip bundles containing audio stems, MIDI files, lyrics, and machine-readable `song.json` metadata, and in-app import (`SongPadImporter`) for `.zip` / `.songpad` / `.bin` bundles, audio files, and `.txt` lyrics.
+- **Floating Home Dock & Library Tools**: Floating dock with quick-launch actions (`Lyrics`, `Piano`, `Import/Export` popover menu, and primary `Record` pill), split-pill header actions, sort/filter controls, unfiled takes & lyrics container, and multi-take selection mode.
+- **Independent Style & Theme System**:
+  - **Style** (`ThemeVariant.Personality`): **SongPad** (organic, warm, tactile — Light: `#F5EAD8` / Dark: `#1B1815`) or **Melody Studio** (electric, vibrant, sleek — Light: `#E9E0FA` / Dark: `#0D0718`).
+  - **Theme** (`ThemeMode`): **System**, **Dark**, or **Light**, chosen from a floating dropdown menu in Settings. Changing Theme never resets Style, and changing Style never resets Theme (`ThemePreference`).
 
 ---
 
@@ -62,13 +63,13 @@ SongPad is structured as a modular, unidirectional data flow (UDF) Android appli
 | **`:core:data:testing`** | JVM fakes for every contract over one `InMemoryStore`; used by every feature test. | `:core:model` |
 | **`:core:audio`** | Oboe C++/NDK capture & synthesis engines, circular ring buffer, waveform extraction, audio focus, foreground service. | `:core:model` |
 | **`:core:midi`** | Sampler voice coordinator (shares Oboe stream), MIDI event collector, SMF Type 0 serializer. | `:core:model`, `:core:audio` |
-| **`:core:ui`** | Semantic token architecture, four theme definitions, typography, spacing, glass pill, custom Canvas components. | *None* |
-| **`:feature:capture`** | Global capture flow, recording screen, pause/resume, audio recovery, MVI capture controller. | `:core:*` |
-| **`:feature:song`** | Songs library, song workspace, lyrics section editor, notes timeline, take management. | `:core:*` |
+| **`:core:ui`** | Semantic token architecture, four themes with independent Style/Theme (`ThemePreference`), typography, spacing, glass pill, Reminders sheet, import sheet, custom Canvas components. | *None* |
+| **`:feature:capture`** | Global capture flow, recording screen, pause/resume, audio recovery, MVI capture controller, quick-launch shortcuts. | `:core:*` |
+| **`:feature:song`** | Songs library (with sort/filter, unfiled container, header actions, expandable search), song workspace, lyrics section editor, notes timeline, take management and multi-select. | `:core:*` |
 | **`:feature:search`** | Global and in-song instant search UI with FTS5 highlighting and prefix filtering. | `:core:*` |
-| **`:feature:nudges`** | In-app nudge inbox, WorkManager scheduling logic, nudge settings. | `:core:*` |
-| **`:feature:export`** | Audio conversion (M4A, FLAC, WAV, LAME MP3), SAF file creation, and project zip bundle packaging. | `:core:*` |
-| **`:app`** | Application entry point, Hilt root, Navigation 3 host and route keys, Settings screen, deep links. | All modules |
+| **`:feature:nudges`** | In-app reminders/nudges inbox, `ReminderWorker` / `WorkManager` scheduling logic (`ReminderScheduler`), notification delivery. | `:core:*` |
+| **`:feature:export`** | Audio conversion (M4A, FLAC, WAV, LAME MP3), SAF file creation, project zip bundle packaging, and `SongPadImporter` (`.zip`, `.songpad`, `.bin`, audio, `.txt` lyrics). | `:core:*` |
+| **`:app`** | Application entry point, Hilt root, Navigation 3 host and route keys, floating bottom dock (`SongPadBottomBar`), Settings screen (with Style toggle, Theme floating menu, Import sheet, About), deep links. | All modules |
 | **`:spikes:s4-fts5`** | Desktop-runnable S-4 spike against the same bundled SQLite (`./gradlew :spikes:s4-fts5:run`). | `:core:model` |
 
 ### Non-Negotiable Architecture Rules
@@ -110,7 +111,7 @@ As specified in the **Phase 1 Development Specification (§4.1)**:
 | **UI Framework** | Jetpack Compose (Material 3 base) | Declarative state binding; custom Canvas for waveform and piano. | Traditional XML Views |
 | **Navigation** | Navigation 3 (`androidx.navigation3`) | State-driven backstack suited for local-first apps. | Nav2 (kept as verified fallback) |
 | **Dependency Injection** | Dagger Hilt (with KSP) | Compile-time validation, native ViewModel/Worker/Service scoping. | Koin, manual DI |
-| **Database** | Room 2.7+ with `BundledSQLiteDriver` | Bundled SQLite guarantees FTS5 availability across all OEMs. | SQLDelight, raw SQLite, Realm |
+| **Database** | Room 2.8.4 with `BundledSQLiteDriver` (schema v2) | Bundled SQLite guarantees FTS5 availability across all OEMs. | SQLDelight, raw SQLite, Realm |
 | **Primary Keys** | UUIDv7 (`TEXT`) | Time-ordered, sequential B-tree inserts, sync-ready without collisions. | UUIDv4 (random fragmentation), auto-inc IDs |
 | **Search Engine** | SQLite FTS5 (`unicode61`, `bm25()`) | Search-as-you-type prefix indexing, relevance ranking, and snippets. | FTS4 (obsolete, rejected) |
 | **Audio Capture** | Oboe (C++/NDK) stream | Sub-millisecond latency control, unified capture and synthesis clocks. | `MediaRecorder` (unrecoverable), `AudioRecord` |
@@ -192,7 +193,7 @@ The repository contains authoritative design, product, and engineering specifica
 | **[`ARCHITECTURE.md`](ARCHITECTURE.md)** | Markdown | Deep dive into audio pipelines, threading, storage layout, and crash-safety rules. | Technical reference |
 | **[`docs/adr/`](docs/adr/README.md)** | Markdown | One ADR per locked decision, the Research Pass B overrides, and placement decisions with rejected alternatives. | Decision record |
 | **[`docs/CONTRACTS_FROZEN.md`](docs/CONTRACTS_FROZEN.md)** | Markdown | Where each frozen contract lives and the change process. | Contract register |
-| **[`docs/spikes/`](docs/spikes/README.md)** | Markdown | Spike protocols, thresholds and results (S-4 generated; S-1/2/3/5 pending hardware). | Spike record |
+| **[`docs/spikes/`](docs/spikes/README.md)** | Markdown | Spike protocols, thresholds and results (S-1/S-2/S-3/S-4/S-5 passed on Galaxy A02 and/or Tecno Spark 8; Xiaomi/HyperOS pending). | Spike record |
 
 ---
 

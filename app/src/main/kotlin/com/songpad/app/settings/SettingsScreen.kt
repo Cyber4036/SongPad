@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
@@ -37,6 +38,9 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -44,6 +48,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +76,8 @@ import com.songpad.core.ui.components.TagTone
 import com.songpad.core.ui.theme.SongPadFonts
 import com.songpad.core.ui.theme.SongPadTheme
 import com.songpad.core.ui.theme.Spacing
+import com.songpad.core.ui.theme.ThemeMode
+import com.songpad.core.ui.theme.ThemePreference
 import com.songpad.core.ui.theme.ThemeVariant
 
 @Composable
@@ -170,37 +179,19 @@ internal fun SettingsContent(
     onOpenLicenses: () -> Unit,
 ) {
     val c = SongPadTheme.colors
-    val currentVariant = ThemeVariant.fromName(state.themeVariant)
-    val isMelodyFamily = currentVariant == ThemeVariant.MELODY_LIGHT || currentVariant == ThemeVariant.MELODY_DARK
-    val isDarkActive = currentVariant?.isDark ?: sysDark
-    val followSystem = state.themeVariant == null
-
-    val modeLabel = when {
-        followSystem -> "System"
-        isDarkActive -> "Dark"
-        else -> "Light"
-    }
-
+    val themePref = ThemePreference.fromStorageValue(state.themeVariant)
+    val isMelodyFamily = themePref.personality == ThemeVariant.Personality.MELODY_STUDIO
+    val modeLabel = themePref.mode.displayName
     val familyLabel = if (isMelodyFamily) "Melody Studio" else "SongPad"
+    var themeMenuExpanded by remember { mutableStateOf(false) }
 
-    fun cycleFamily() {
-        val nextMelody = !isMelodyFamily
-        val target = when {
-            nextMelody && isDarkActive -> ThemeVariant.MELODY_DARK
-            nextMelody && !isDarkActive -> ThemeVariant.MELODY_LIGHT
-            !nextMelody && isDarkActive -> ThemeVariant.SONGPAD_DARK
-            else -> ThemeVariant.SONGPAD_LIGHT
+    fun toggleFamily() {
+        val nextPersonality = if (isMelodyFamily) {
+            ThemeVariant.Personality.SONGPAD
+        } else {
+            ThemeVariant.Personality.MELODY_STUDIO
         }
-        onSetThemeVariant(target.name)
-    }
-
-    fun cycleMode() {
-        val target: String? = when {
-            followSystem -> (if (isMelodyFamily) ThemeVariant.MELODY_LIGHT else ThemeVariant.SONGPAD_LIGHT).name
-            !isDarkActive -> (if (isMelodyFamily) ThemeVariant.MELODY_DARK else ThemeVariant.SONGPAD_DARK).name
-            else -> null
-        }
-        onSetThemeVariant(target)
+        onSetThemeVariant(themePref.copy(personality = nextPersonality).toStorageValue())
     }
 
     val switchColors = SwitchDefaults.colors(
@@ -228,7 +219,7 @@ internal fun SettingsContent(
                 SettingRow(
                     title = "Style",
                     leadingIcon = Icons.Outlined.Palette,
-                    onClick = { cycleFamily() },
+                    onClick = { toggleFamily() },
                     trailingValue = familyLabel,
                     trailing = {
                         Row(
@@ -261,15 +252,53 @@ internal fun SettingsContent(
                     title = "Theme",
                     leadingIcon = Icons.Outlined.Info,
                     showTopDivider = true,
-                    onClick = { cycleMode() },
+                    onClick = { themeMenuExpanded = true },
                     trailingValue = modeLabel,
                     trailing = {
-                        Icon(
-                            imageVector = Icons.Outlined.UnfoldMore,
-                            contentDescription = null,
-                            tint = c.textTertiary,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Box {
+                            Icon(
+                                imageVector = Icons.Outlined.UnfoldMore,
+                                contentDescription = null,
+                                tint = c.textTertiary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            DropdownMenu(
+                                expanded = themeMenuExpanded,
+                                onDismissRequest = { themeMenuExpanded = false },
+                                containerColor = c.surface,
+                                shape = RoundedCornerShape(16.dp),
+                                shadowElevation = 6.dp,
+                            ) {
+                                listOf(ThemeMode.SYSTEM, ThemeMode.DARK, ThemeMode.LIGHT).forEach { mode ->
+                                    val selected = mode == themePref.mode
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = mode.displayName,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                ),
+                                                color = if (selected) c.accent else c.text,
+                                            )
+                                        },
+                                        trailingIcon = if (selected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = c.accent,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        } else null,
+                                        onClick = {
+                                            themeMenuExpanded = false
+                                            onSetThemeVariant(themePref.copy(mode = mode).toStorageValue())
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     },
                 )
             }

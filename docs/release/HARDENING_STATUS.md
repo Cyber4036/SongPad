@@ -47,10 +47,7 @@ no leaks or ANRs under profiling; orphan cleanup proven safe.*
 
 ## Data
 
-- **Migrations v1→v2: vacuous at this gate.** The schema is still at `version = 1` (`core/data/schemas/.../1.json`),
-  and no v2 was invented to satisfy the gate. The `MigrationTestHelper` harness exists
-  (`core/data/src/androidTest/.../MigrationTest.kt`) with the v1 baseline. Per §18, the first real schema change
-  must land with its migration test.
+- **Migrations v1→v2:** As of the 2026-09-27 hardening pass, the schema was at `version = 1`; it has since moved to `version = 2` (`SongPadDatabase.VERSION = 2`). The `MigrationTestHelper` harness exists (`core/data/src/androidTest/.../MigrationTest.kt`). Per §18, every schema change must land with its migration test.
 - **1,000+ take library scale: open.** `SeededPerformanceTest` seeds 200 takes. §21.2 asks for 1,000+, and there
   is no paging: the Library and Takes lists load full `Flow<List<…>>`. This needs a device measurement before
   deciding whether Paging is warranted.

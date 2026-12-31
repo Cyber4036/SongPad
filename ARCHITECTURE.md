@@ -105,3 +105,13 @@ In **Piano + Voice** mode, both the microphone audio and the on-screen keyboard 
 - **Audio Frame Master Clock**: The audio frame index serves as the absolute timeline.
 - **Anchor Pairing**: When a key is tapped on the UI thread, the event timestamp `System.nanoTime()` is correlated against the active audio stream frame index via `AudioRecorderEngine.frameIndexFor(eventTimeNanos)`.
 - **MIDI Alignment**: Key events are recorded in `events.log` with precise frame offsets, ensuring the resulting `.mid` file stays locked to vocal transients within $< 10$ ms over a 5-minute take.
+
+---
+
+## 5. UI Navigation, Appearance & Background Reminders
+
+- **Floating Home Dock (`:app` → `SongPadBottomBar`)**: Borderless circular quick-launch buttons (`Lyrics`, `Piano`, `Import/Export` popover menu) paired with a primary-accent `Record` pill over a soft bottom-to-top background gradient fade.
+- **Settings & Independent Appearance (`:core:ui`, `:app`)**: `ThemePreference` decouples **Style** (`ThemeVariant.Personality`: `SONGPAD` / `MELODY_STUDIO`) from **Theme** (`ThemeMode`: `SYSTEM` / `DARK` / `LIGHT`). Both are encoded backward-compatibly in the existing `theme_variant` DataStore preference (`SONGPAD_SYSTEM`, `MELODY_SYSTEM`, `SONGPAD_LIGHT`, `SONGPAD_DARK`, `MELODY_LIGHT`, `MELODY_DARK`; legacy `null` maps to `SONGPAD_SYSTEM`). The Settings Theme row opens a floating `DropdownMenu` anchored next to the trailing arrows with `System`, `Dark`, and `Light`.
+- **Database Schema**: `SongPadDatabase` is at **version 2** (`BundledSQLiteDriver` + FTS5 triggers outside Room's entity model, maintained via `Migrations.ALL`).
+- **User-Controlled Reminders (`:feature:nudges`)**: `WorkManagerReminderScheduler` schedules one-time `ReminderWorker` jobs keyed by reminder ID and tagged by target song/take; deep links resolve via `DeepLinks.kt` (`songpad://song/{id}`, `songpad://take/{id}`). `AlarmManager` remains strictly forbidden (ADR-0017 / ADR-0028).
+- **Import Pipeline (`:feature:export`)**: `SongPadImporterImpl` restores `.zip`, `.songpad`, and `.bin` song bundles, standalone audio files, and `.txt` lyrics via the Settings Backup & export sheet or the dock transfer popover.
