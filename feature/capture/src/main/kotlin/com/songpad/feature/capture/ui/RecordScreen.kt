@@ -52,6 +52,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Label
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -88,6 +90,7 @@ import com.songpad.core.ui.components.PrimaryButton
 import com.songpad.core.ui.components.RecordButton
 import com.songpad.core.ui.components.SecondaryButton
 import com.songpad.core.ui.components.SeekableWaveform
+import com.songpad.core.ui.components.SheetOptionGroup
 import com.songpad.core.ui.components.SheetOptionRow
 import com.songpad.core.ui.components.SongPadBottomSheet
 import com.songpad.core.ui.components.TagChip
@@ -561,23 +564,32 @@ fun RecordContent(
             subtitle = "Lyrics belong to a song. Pick one or start a new one.",
         ) {
             SheetOptionRow(
-                label = "+ New song…",
+                label = "New song…",
+                leadingIcon = Icons.Outlined.Add,
                 accent = true,
                 onClick = {
                     showPickSongSheet = false
                     showNewSongDialog = true
                 },
             )
-            availableSongs.forEach { s ->
-                SheetOptionRow(
-                    label = s.name,
-                    meta = "${s.sectionCount} section${if (s.sectionCount == 1) "" else "s"}",
-                    onClick = {
-                        onSelectSongForLyrics(s.id)
-                        showPickSongSheet = false
-                        lyricsLayer = true
-                    },
-                )
+            if (availableSongs.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                SheetOptionGroup {
+                    availableSongs.forEachIndexed { index, s ->
+                        SheetOptionRow(
+                            label = s.name,
+                            leadingIcon = SongPadIcons.MusicNote,
+                            meta = "${s.sectionCount} section${if (s.sectionCount == 1) "" else "s"}",
+                            grouped = true,
+                            showTopDivider = index > 0,
+                            onClick = {
+                                onSelectSongForLyrics(s.id)
+                                showPickSongSheet = false
+                                lyricsLayer = true
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -1242,13 +1254,18 @@ private fun RecordSectionTagSheet(
     onDismiss: () -> Unit,
 ) {
     SongPadBottomSheet(onDismiss = onDismiss, title = title) {
-        SectionTag.entries.filter { it != SectionTag.CUSTOM }.forEach { tag ->
-            SheetOptionRow(
-                label = tag.label,
-                meta = if (activeTag == tag) "✓" else null,
-                accent = activeTag == tag,
-                onClick = { onSelect(tag, null) },
-            )
+        SheetOptionGroup {
+            SectionTag.entries.filter { it != SectionTag.CUSTOM }.forEachIndexed { index, tag ->
+                SheetOptionRow(
+                    label = tag.label,
+                    leadingIcon = Icons.Outlined.Label,
+                    meta = if (activeTag == tag) "Active" else null,
+                    accent = activeTag == tag,
+                    grouped = true,
+                    showTopDivider = index > 0,
+                    onClick = { onSelect(tag, null) },
+                )
+            }
         }
         var custom by remember { mutableStateOf("") }
         Row(

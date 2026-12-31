@@ -57,6 +57,21 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.SortByAlpha
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,6 +133,7 @@ import com.songpad.core.ui.components.RecordButton
 import com.songpad.core.ui.components.RibbonPlayer
 import com.songpad.core.ui.components.SecondaryButton
 import com.songpad.core.ui.components.SectionHeader
+import com.songpad.core.ui.components.SheetOptionGroup
 import com.songpad.core.ui.components.SheetOptionRow
 import com.songpad.core.ui.components.SongListItem
 import com.songpad.core.ui.components.SongPadBottomSheet
@@ -441,15 +457,20 @@ fun LibraryScreen(
             title = "Sort songs",
             subtitle = "Choose how your library is ordered.",
         ) {
-            LibrarySortOrder.entries.forEach { order ->
-                val isSelected = state.sortOrder == order
-                SheetOptionRow(
-                    label = order.label,
-                    meta = if (isSelected) "Active" else null,
-                    accent = isSelected,
-                    onClick = { viewModel.setSortOrder(order) },
-                    modifier = Modifier.testTag("sort_option_${order.name}"),
-                )
+            SheetOptionGroup {
+                LibrarySortOrder.entries.forEachIndexed { index, order ->
+                    val isSelected = state.sortOrder == order
+                    SheetOptionRow(
+                        label = order.label,
+                        leadingIcon = Icons.Outlined.SortByAlpha,
+                        meta = if (isSelected) "Active" else null,
+                        accent = isSelected,
+                        grouped = true,
+                        showTopDivider = index > 0,
+                        onClick = { viewModel.setSortOrder(order) },
+                        modifier = Modifier.testTag("sort_option_${order.name}"),
+                    )
+                }
             }
         }
         is LibrarySheet.UnfiledTakeOptions -> {
@@ -459,30 +480,51 @@ fun LibraryScreen(
                 title = sh.take.name,
                 subtitle = "${sh.take.type.label()} · ${DurationFormat.mmss(sh.take.durationMs)} · ${sh.take.meta.createdAt.relativeTimeLabel()}",
             ) {
-                SheetOptionRow(
-                    label = if (isPlaying) "Pause" else "Play",
-                    onClick = { viewModel.togglePlayPause(sh.take); viewModel.closeSheet() },
-                )
-                SheetOptionRow(
-                    label = "Add to a song…",
-                    accent = true,
-                    onClick = { viewModel.openAssignSheet(sh.take) },
-                )
-                SheetOptionRow(
-                    label = "Rename",
-                    onClick = { viewModel.openRenameUnfiledTake(sh.take) },
-                )
-                SheetOptionRow(
-                    label = "Duplicate",
-                    onClick = { viewModel.duplicateUnfiledTake(sh.take.id) },
-                )
-                SheetOptionRow(
-                    label = "Select multiple…",
-                    onClick = { viewModel.enterTakeSelectionMode(sh.take.id) },
-                    modifier = Modifier.testTag("unfiled_take_options_select_multiple"),
-                )
+                SheetOptionGroup {
+                    SheetOptionRow(
+                        label = if (isPlaying) "Pause" else "Play",
+                        leadingIcon = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        accent = isPlaying,
+                        grouped = true,
+                        onClick = { viewModel.togglePlayPause(sh.take); viewModel.closeSheet() },
+                    )
+                    SheetOptionRow(
+                        label = "Add to a song…",
+                        leadingIcon = Icons.Outlined.PlaylistAdd,
+                        accent = true,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.openAssignSheet(sh.take) },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                SheetOptionGroup {
+                    SheetOptionRow(
+                        label = "Rename",
+                        leadingIcon = Icons.Outlined.Edit,
+                        grouped = true,
+                        onClick = { viewModel.openRenameUnfiledTake(sh.take) },
+                    )
+                    SheetOptionRow(
+                        label = "Duplicate",
+                        leadingIcon = Icons.Outlined.ContentCopy,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.duplicateUnfiledTake(sh.take.id) },
+                    )
+                    SheetOptionRow(
+                        label = "Select multiple…",
+                        leadingIcon = Icons.Outlined.Checklist,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.enterTakeSelectionMode(sh.take.id) },
+                        modifier = Modifier.testTag("unfiled_take_options_select_multiple"),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
                 SheetOptionRow(
                     label = "Delete take",
+                    leadingIcon = Icons.Outlined.Delete,
                     destructive = true,
                     onClick = { viewModel.requestDeleteTake(sh.take) },
                 )
@@ -494,19 +536,30 @@ fun LibraryScreen(
             subtitle = "${sh.take.name} · ${DurationFormat.mmss(sh.take.durationMs)} · ${sh.take.type.label()}",
         ) {
             SheetOptionRow(
-                label = "+ Create a new song from this take",
+                label = "Create a new song from this take",
+                leadingIcon = Icons.Outlined.Add,
                 onClick = { viewModel.openNewSongForTake(sh.take) },
                 accent = true,
             )
-            sh.songs.forEach { song ->
-                SheetOptionRow(
-                    label = song.name,
-                    meta = "${song.takeCount} take${if (song.takeCount == 1) "" else "s"}",
-                    onClick = { viewModel.assignTake(sh.take.id, song.id) },
-                )
+            if (sh.songs.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                SheetOptionGroup {
+                    sh.songs.forEachIndexed { index, song ->
+                        SheetOptionRow(
+                            label = song.name,
+                            leadingIcon = SongPadIcons.MusicNote,
+                            meta = "${song.takeCount} take${if (song.takeCount == 1) "" else "s"}",
+                            grouped = true,
+                            showTopDivider = index > 0,
+                            onClick = { viewModel.assignTake(sh.take.id, song.id) },
+                        )
+                    }
+                }
             }
+            Spacer(Modifier.height(4.dp))
             SheetOptionRow(
                 label = "Delete take",
+                leadingIcon = Icons.Outlined.Delete,
                 destructive = true,
                 onClick = { viewModel.requestDeleteTake(sh.take) },
             )
@@ -549,21 +602,33 @@ fun LibraryScreen(
             title = sh.document.name,
             subtitle = "Unfiled lyrics · ${sh.document.nonEmptySectionCount.coerceAtLeast(1)} section${if (sh.document.nonEmptySectionCount.coerceAtLeast(1) == 1) "" else "s"}",
         ) {
-            SheetOptionRow(
-                label = "Edit lyrics",
-                onClick = { viewModel.openStandaloneLyrics(sh.document.id) },
-            )
-            SheetOptionRow(
-                label = "Add to a song…",
-                accent = true,
-                onClick = { viewModel.openAssignLyricsSheet(sh.document) },
-            )
-            SheetOptionRow(
-                label = "Rename lyrics",
-                onClick = { viewModel.openRenameStandaloneLyrics(sh.document, returnToEditor = false) },
-            )
+            SheetOptionGroup {
+                SheetOptionRow(
+                    label = "Edit lyrics",
+                    leadingIcon = Icons.Outlined.Edit,
+                    grouped = true,
+                    onClick = { viewModel.openStandaloneLyrics(sh.document.id) },
+                )
+                SheetOptionRow(
+                    label = "Add to a song…",
+                    leadingIcon = Icons.Outlined.PlaylistAdd,
+                    accent = true,
+                    grouped = true,
+                    showTopDivider = true,
+                    onClick = { viewModel.openAssignLyricsSheet(sh.document) },
+                )
+                SheetOptionRow(
+                    label = "Rename lyrics",
+                    leadingIcon = Icons.Outlined.Edit,
+                    grouped = true,
+                    showTopDivider = true,
+                    onClick = { viewModel.openRenameStandaloneLyrics(sh.document, returnToEditor = false) },
+                )
+            }
+            Spacer(Modifier.height(4.dp))
             SheetOptionRow(
                 label = "Delete lyrics",
+                leadingIcon = Icons.Outlined.Delete,
                 destructive = true,
                 onClick = { viewModel.requestDeleteStandaloneLyrics(sh.document) },
             )
@@ -574,19 +639,30 @@ fun LibraryScreen(
             subtitle = "${sh.document.name} · ${sh.document.nonEmptySectionCount} section${if (sh.document.nonEmptySectionCount == 1) "" else "s"}",
         ) {
             SheetOptionRow(
-                label = "+ Create a new song from these lyrics",
+                label = "Create a new song from these lyrics",
+                leadingIcon = Icons.Outlined.Add,
                 onClick = { viewModel.openNewSongForLyrics(sh.document) },
                 accent = true,
             )
-            sh.songs.forEach { song ->
-                SheetOptionRow(
-                    label = song.name,
-                    meta = "${song.sectionCount} section${if (song.sectionCount == 1) "" else "s"}",
-                    onClick = { viewModel.assignLyrics(sh.document.id, song.id) },
-                )
+            if (sh.songs.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                SheetOptionGroup {
+                    sh.songs.forEachIndexed { index, song ->
+                        SheetOptionRow(
+                            label = song.name,
+                            leadingIcon = SongPadIcons.MusicNote,
+                            meta = "${song.sectionCount} section${if (song.sectionCount == 1) "" else "s"}",
+                            grouped = true,
+                            showTopDivider = index > 0,
+                            onClick = { viewModel.assignLyrics(sh.document.id, song.id) },
+                        )
+                    }
+                }
             }
+            Spacer(Modifier.height(4.dp))
             SheetOptionRow(
                 label = "Delete lyrics",
+                leadingIcon = Icons.Outlined.Delete,
                 destructive = true,
                 onClick = { viewModel.requestDeleteStandaloneLyrics(sh.document) },
             )
@@ -629,31 +705,51 @@ fun LibraryScreen(
             onConfirm = { viewModel.deleteStandaloneLyrics(sh.document.id) },
             onDismiss = viewModel::closeSheet,
         )
-        is LibrarySheet.SongOptions -> SongPadBottomSheet(
-            onDismiss = viewModel::closeSheet,
-            title = sh.song.name,
-        ) {
-            SheetOptionRow(
-                label = "Rename",
-                onClick = { viewModel.openRenameSong(sh.song) },
-            )
-            SheetOptionRow(
-                label = if (sh.song.isFavorite) "Remove from favorites" else "Add to favorites",
-                onClick = { viewModel.toggleFavorite(sh.song.id); viewModel.closeSheet() },
-            )
-            SheetOptionRow(
-                label = if (sh.song.status == SongStatus.FINISHED) "Reopen as Ongoing" else "Mark as Finished",
-                onClick = { viewModel.toggleFinished(sh.song) },
-            )
-            SheetOptionRow(
-                label = SongStatusTransitions.archiveActionLabel(sh.song.status),
-                onClick = { viewModel.toggleArchived(sh.song) },
-            )
-            SheetOptionRow(
-                label = "Delete song",
-                destructive = true,
-                onClick = { viewModel.requestDeleteSong(sh.song) },
-            )
+        is LibrarySheet.SongOptions -> {
+            val isFinished = sh.song.status == SongStatus.FINISHED
+            val isArchived = sh.song.status == SongStatus.ARCHIVED
+            SongPadBottomSheet(
+                onDismiss = viewModel::closeSheet,
+                title = sh.song.name,
+            ) {
+                SheetOptionGroup {
+                    SheetOptionRow(
+                        label = "Rename",
+                        leadingIcon = Icons.Outlined.Edit,
+                        grouped = true,
+                        onClick = { viewModel.openRenameSong(sh.song) },
+                    )
+                    SheetOptionRow(
+                        label = if (sh.song.isFavorite) "Remove from favorites" else "Add to favorites",
+                        leadingIcon = if (sh.song.isFavorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
+                        accent = sh.song.isFavorite,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.toggleFavorite(sh.song.id); viewModel.closeSheet() },
+                    )
+                    SheetOptionRow(
+                        label = if (isFinished) "Reopen as Ongoing" else "Mark as Finished",
+                        leadingIcon = if (isFinished) Icons.Outlined.Replay else Icons.Outlined.CheckCircle,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.toggleFinished(sh.song) },
+                    )
+                    SheetOptionRow(
+                        label = SongStatusTransitions.archiveActionLabel(sh.song.status),
+                        leadingIcon = if (isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                        grouped = true,
+                        showTopDivider = true,
+                        onClick = { viewModel.toggleArchived(sh.song) },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                SheetOptionRow(
+                    label = "Delete song",
+                    leadingIcon = Icons.Outlined.Delete,
+                    destructive = true,
+                    onClick = { viewModel.requestDeleteSong(sh.song) },
+                )
+            }
         }
         is LibrarySheet.RenameSong -> TextInputDialog(
             title = "Rename song",

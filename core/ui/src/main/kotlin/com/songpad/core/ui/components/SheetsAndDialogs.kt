@@ -12,13 +12,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -33,6 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -101,45 +110,92 @@ fun SongPadBottomSheet(
     }
 }
 
-/** Pill option row inside a SongPadBottomSheet matching Capture.html sheetItems. */
+/**
+ * Grouped card container for bottom sheet options, matching [SettingsGroupCard].
+ * Place related [SheetOptionRow] items inside with `grouped = true` and `showTopDivider = true`
+ * on rows after the first.
+ */
+@Composable
+fun SheetOptionGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = SongPadTheme.colors
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = c.surface,
+        contentColor = c.text,
+        shadowElevation = if (c.isDark) 0.dp else 1.5.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Option row inside a [SongPadBottomSheet].
+ *
+ * When [grouped] is `true`, the row sits transparently inside a [SheetOptionGroup] container with
+ * an optional top hairline divider. When `false`, it renders as its own standalone rounded card
+ * container (useful for isolated or single-action groups like Delete).
+ */
 @Composable
 fun SheetOptionRow(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
     meta: String? = null,
     destructive: Boolean = false,
     accent: Boolean = false,
+    grouped: Boolean = false,
+    showTopDivider: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = SongPadTheme.colors
     val bg = when {
-        destructive -> c.accent100
+        grouped -> Color.Transparent
+        destructive -> c.surface
         accent -> c.accent100
         else -> c.surface
     }
     val fg = when {
-        destructive -> c.accent800
-        accent -> c.accent800
+        destructive -> c.destructive
+        accent -> if (grouped) c.accent else c.accent800
         else -> c.text
     }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = bg,
-        contentColor = fg,
-        shadowElevation = if (c.isDark) 0.dp else 1.dp,
-        modifier = modifier.fillMaxWidth(),
-    ) {
+    val iconTint = when {
+        destructive -> c.destructive
+        accent -> if (grouped) c.accent else c.accent800
+        else -> c.textSecondary
+    }
+    val rowContent: @Composable () -> Unit = {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (grouped) 0.dp else 16.dp,
+                    vertical = 13.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Text(
                 label,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 14.5.sp,
-                    fontWeight = if (destructive) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (destructive || accent) FontWeight.SemiBold else FontWeight.Medium,
                 ),
                 color = fg,
                 modifier = Modifier.weight(1f),
@@ -147,10 +203,43 @@ fun SheetOptionRow(
             if (!meta.isNullOrBlank()) {
                 Text(
                     meta,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                    color = fg.copy(alpha = 0.60f),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = if (destructive) c.destructive.copy(alpha = 0.72f) else c.textSecondary,
                 )
             }
+            trailing?.invoke()
+        }
+    }
+
+    if (grouped) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            if (showTopDivider) {
+                HorizontalDivider(
+                    color = c.divider.copy(alpha = 0.55f),
+                    thickness = 0.5.dp,
+                    modifier = Modifier.padding(start = if (leadingIcon != null) 34.dp else 0.dp),
+                )
+            }
+            Surface(
+                onClick = onClick,
+                shape = RoundedCornerShape(Radii.md),
+                color = Color.Transparent,
+                contentColor = fg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                rowContent()
+            }
+        }
+    } else {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(22.dp),
+            color = bg,
+            contentColor = fg,
+            shadowElevation = if (c.isDark) 0.dp else 1.5.dp,
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            rowContent()
         }
     }
 }
@@ -344,25 +433,35 @@ fun ImportBottomSheet(
         }
 
         if (!isBusy) {
-            if (allowBundle) {
+            SheetOptionGroup {
+                if (allowBundle) {
+                    SheetOptionRow(
+                        label = "Song bundle (.zip, .songpad, .bin)",
+                        leadingIcon = Icons.Outlined.Folder,
+                        meta = "All content",
+                        accent = true,
+                        grouped = true,
+                        onClick = onPickBundleOrAny,
+                    )
+                }
                 SheetOptionRow(
-                    label = "Song bundle (.zip, .songpad, .bin)",
-                    meta = "Songs, takes, lyrics & notes",
-                    accent = true,
-                    onClick = onPickBundleOrAny,
+                    label = "Audio recording (.mp3, .wav, .m4a)",
+                    leadingIcon = Icons.Outlined.GraphicEq,
+                    meta = "Take",
+                    accent = !allowBundle,
+                    grouped = true,
+                    showTopDivider = allowBundle,
+                    onClick = onPickAudio,
+                )
+                SheetOptionRow(
+                    label = "Lyrics text file (.txt)",
+                    leadingIcon = Icons.Outlined.Description,
+                    meta = "Sections",
+                    grouped = true,
+                    showTopDivider = true,
+                    onClick = onPickLyrics,
                 )
             }
-            SheetOptionRow(
-                label = "Audio recording (.mp3, .wav, .m4a, .flac)",
-                meta = "Imports as a playable take",
-                accent = !allowBundle,
-                onClick = onPickAudio,
-            )
-            SheetOptionRow(
-                label = "Lyrics text file (.txt)",
-                meta = "Parses [Verse], [Chorus], etc.",
-                onClick = onPickLyrics,
-            )
         }
     }
 }
