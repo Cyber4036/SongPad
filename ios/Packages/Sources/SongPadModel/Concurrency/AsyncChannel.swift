@@ -150,10 +150,10 @@ public func combineChannels<A: Sendable, B: Sendable, Output: Sendable>(
         let seeded = UnsafeMutableValueBox<Bool>(false)
 
         let emitIfReady: @Sendable () -> Void = {
-            lock.lock()
-            let output = transform(latestA.value, latestB.value)
-            seeded.value = true
-            lock.unlock()
+            let output = lock.withLock {
+                seeded.value = true
+                return transform(latestA.value, latestB.value)
+            }
             continuation.yield(output)
         }
 
@@ -165,15 +165,15 @@ public func combineChannels<A: Sendable, B: Sendable, Output: Sendable>(
                 if Task.isCancelled { break }
                 if isFirst {
                     isFirst = false
-                    lock.lock()
-                    latestA.value = val
-                    lock.unlock()
+                    lock.withLock {
+                        latestA.value = val
+                    }
                     continue
                 }
-                lock.lock()
-                latestA.value = val
-                let output = transform(val, latestB.value)
-                lock.unlock()
+                let output = lock.withLock {
+                    latestA.value = val
+                    return transform(val, latestB.value)
+                }
                 continuation.yield(output)
             }
         }
@@ -184,15 +184,15 @@ public func combineChannels<A: Sendable, B: Sendable, Output: Sendable>(
                 if Task.isCancelled { break }
                 if isFirst {
                     isFirst = false
-                    lock.lock()
-                    latestB.value = val
-                    lock.unlock()
+                    lock.withLock {
+                        latestB.value = val
+                    }
                     continue
                 }
-                lock.lock()
-                latestB.value = val
-                let output = transform(latestA.value, val)
-                lock.unlock()
+                let output = lock.withLock {
+                    latestB.value = val
+                    return transform(latestA.value, val)
+                }
                 continuation.yield(output)
             }
         }
