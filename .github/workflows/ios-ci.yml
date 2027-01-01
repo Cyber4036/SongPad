@@ -1,0 +1,93 @@
+name: SongPad iOS CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-validation:
+    name: C++ Parity, iOS Build & All 11 Test Suites
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Verify C++ Audio Core Parity (Android <-> iOS Mirror)
+        run: |
+          for f in piano_engine.h piano_engine.cpp ring_buffer.h sampler_tap.h; do
+            diff -u "core/audio/src/main/cpp/$f" "ios/Packages/Sources/CSongPadAudio/src/$f"
+          done
+
+      - name: Compile & Run C++ PianoEngine Unit Tests
+        run: |
+          clang++ -std=c++17 -Wall -Wextra \
+            -Iios/Packages/Sources/CSongPadAudio/src \
+            core/audio/src/test/cpp/piano_engine_test.cpp \
+            ios/Packages/Sources/CSongPadAudio/src/piano_engine.cpp \
+            -o /tmp/piano_engine_test
+          /tmp/piano_engine_test
+
+      - name: Vendor libmp3lame for iOS (CLame)
+        run: ./scripts/vendor_ios_lame.sh
+
+      - name: Select Available iPhone Simulator
+        id: sim
+        run: |
+          SIM_UDID="$(xcrun simctl list devices available 'iPhone' -j | python3 -c "import sys,json; devs=[d for r in json.load(sys.stdin)['devices'].values() for d in r if d.get('isAvailable') and 'iPhone' in d.get('name','')]; print(devs[0]['udid'])")"
+          echo "SIM_UDID=${SIM_UDID}"
+          echo "udid=${SIM_UDID}" >> "$GITHUB_OUTPUT"
+
+      - name: Run All 11 iOS Test Suites (SongPadAppTests + 10 SPM Test Targets)
+        run: |
+          xcodebuild test \
+            -project ios/SongPad.xcodeproj \
+            -scheme SongPad \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build SongPadShareExtension (Simulator)
+        run: |
+          xcodebuild build \
+            -project ios/SongPad.xcodeproj \
+            -scheme SongPadShareExtension \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Unsigned Release iOS App (iphoneos)
+        run: |
+          xcodebuild build \
+            -project ios/SongPad.xcodeproj \
+            -scheme SongPad \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios-device \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package Unsigned SongPad.ipa
+        run: |
+          rm -rf build/ipa SongPad.ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/ios-device/Build/Products/Release-iphoneos/SongPad.app build/ipa/Payload/
+          (cd build/ipa && zip -r -q ../../SongPad.ipa Payload)
+          ls -lh SongPad.ipa
+
+      - name: Upload SongPad.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SongPad-unsigned-ipa
+          path: SongPad.ipa
+          retention-days: 14
