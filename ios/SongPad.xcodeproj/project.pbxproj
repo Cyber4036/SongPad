@@ -1,0 +1,776 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AA76877E7BEA7203B39BA579 /* SongPadApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA2B984D03096B021F3A5A20 /* SongPadApp.swift in Sources */; };
+		D71F7881C3B3DFF5B0455C38 /* AppContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24B28A77C3F65D1DA843C9A /* AppContainer.swift in Sources */; };
+		7827FF8FA69997C76114A2B2 /* AppRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC52C61453099F24AADCBD13 /* AppRoute.swift in Sources */; };
+		B4E83209B8833094EC74944A /* DeepLinkResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF8CE0F4AC68544799106FF5 /* DeepLinkResolver.swift in Sources */; };
+		E1DDB5F19CFE8D2DA355802A /* SongPadBottomBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30B6A4426666E5E31DAE58C3 /* SongPadBottomBar.swift in Sources */; };
+		DA4D600DB991F390CEC9F8CA /* SongPadActionRail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43DA4C2AAA2947322EB429B1 /* SongPadActionRail.swift in Sources */; };
+		BE41D987B30B0516FD35A0C8 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08C9CCC42419B588FD5C9C05 /* SettingsStore.swift in Sources */; };
+		E93CE870665542FAB509C65A /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 945504381E59A57F21481F96 /* SettingsScreen.swift in Sources */; };
+		8BF2B5DBC28CE56D44A2A948 /* BackgroundMaintenanceScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17FB070A7C8C805B47E5C4B6 /* BackgroundMaintenanceScheduler.swift in Sources */; };
+		0F04D6CE80541F1DB66AA3EA /* AppGroupImportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE595E4AF10342C0845DD52D /* AppGroupImportCoordinator.swift in Sources */; };
+		B58757321C1B68DA48FD0B24 /* piano in Resources */ = {isa = PBXBuildFile; fileRef = 278B777CAC6A1C8981362439 /* piano in Resources */; };
+		0CBFC8C4D1D6CF7A16DD878B /* caprasimo_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1C871CA17573565EF68532E0 /* caprasimo_regular.ttf in Resources */; };
+		C1B5C4D92A3BF8B490BBDC74 /* figtree_variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 2F23519273DC4CE4F994BD4D /* figtree_variable.ttf in Resources */; };
+		2F5A6D80AF857BCB66A7D08C /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2918F89E7A65A7446C68C0D7 /* ShareViewController.swift in Sources */; };
+		F1A71A52FD175DE9D6CD4C6B /* DeepLinkResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 201DA88958D31B7B46863360 /* DeepLinkResolverTests.swift in Sources */; };
+		F7F2D0DCC53DDCD82785609B /* SettingsAndRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E6006C79C82B8F296AC2D94 /* SettingsAndRoutingTests.swift in Sources */; };
+		BD494EF4F62953240EB16858 /* SongPadShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6363F80D2CC0411B6594DC30 /* SongPadShareExtension.appex in Embed Foundation Extensions */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		90DF5D02A25848DE6F0B9E97 /* SongPadModel in Frameworks */ = {isa = PBXBuildFile; productRef = F46ADF2725690153538CF7E8 /* SongPadModel */; };
+		6C2DFF3060C937C4176DB79E /* SongPadMIDI in Frameworks */ = {isa = PBXBuildFile; productRef = DE05714F6EB5E3A8C25E62F6 /* SongPadMIDI */; };
+		6C5238115202F4612F5B944D /* SongPadData in Frameworks */ = {isa = PBXBuildFile; productRef = 07FC11A91C083470153DD974 /* SongPadData */; };
+		5DBAAD5EA3FD1FCA48830DFF /* CSongPadAudio in Frameworks */ = {isa = PBXBuildFile; productRef = D58AE7568495E9D46BDC760B /* CSongPadAudio */; };
+		0F0379E9AC84BECCF45C0568 /* CLame in Frameworks */ = {isa = PBXBuildFile; productRef = A36ACBDAD58103EAE598304D /* CLame */; };
+		01B5457D826947AAF78EEDD0 /* SongPadAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 057A62FE47A79723758399EB /* SongPadAudio */; };
+		F1F88D24D6E53DF9ADB1A17C /* SongPadUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8461589DED35F14AD9DDE00A /* SongPadUI */; };
+		3D0454BC963BFF8ED1723346 /* FeatureCapture in Frameworks */ = {isa = PBXBuildFile; productRef = C7291574A637DFA759855C20 /* FeatureCapture */; };
+		740FB27D2A10B83ED5F40983 /* FeatureSong in Frameworks */ = {isa = PBXBuildFile; productRef = 379F17E043BDD5D43210E56E /* FeatureSong */; };
+		12BC218F8A34B68AAAA45F13 /* FeatureSearch in Frameworks */ = {isa = PBXBuildFile; productRef = 11FBF81CF0240B674D9A0CD4 /* FeatureSearch */; };
+		43B3000EF6846A82C50064B0 /* FeatureNudges in Frameworks */ = {isa = PBXBuildFile; productRef = 3931757034A75FC477A78641 /* FeatureNudges */; };
+		375F8674E67FA516BC13CD1D /* FeatureExport in Frameworks */ = {isa = PBXBuildFile; productRef = B76CE1A7051C7BC95A78F02B /* FeatureExport */; };
+		D4A6AD5C8B16CE8DCC458A89 /* SongPadModel in Frameworks */ = {isa = PBXBuildFile; productRef = 62A3FDC75EA74BBB4D2175BF /* SongPadModel */; };
+		A09A71C7D27AA36365C17620 /* SongPadDataTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 2AB2ACDA16F6A2226381E12F /* SongPadDataTesting */; };
+		4763A64FD8738FD782406208 /* SongPadModel in Frameworks */ = {isa = PBXBuildFile; productRef = 23079EC43CE1557534FB4678 /* SongPadModel */; };
+		5BBA2BB7B88BF11276722B77 /* SongPadData in Frameworks */ = {isa = PBXBuildFile; productRef = D3F2F942D750584460EBA2F1 /* SongPadData */; };
+		B48D6F86BFA58DF94F6EEE33 /* SongPadAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 81C2368C644C9D2E9D57A51A /* SongPadAudio */; };
+		B3A9C09DB8DCDD723F38A7BE /* SongPadUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8F7DE8797FD7F2848EB76B9B /* SongPadUI */; };
+		471D60CE4E36DDE39EF46C97 /* FeatureSong in Frameworks */ = {isa = PBXBuildFile; productRef = BA195A87026F16400BF36324 /* FeatureSong */; };
+		3BDB8194585444359D74E94C /* FeatureNudges in Frameworks */ = {isa = PBXBuildFile; productRef = 5021C5FAA117056CA3331ECC /* FeatureNudges */; };
+		F45F8F710FE9709FEEE5EFAF /* FeatureExport in Frameworks */ = {isa = PBXBuildFile; productRef = 60237AEAB7E56A250A7DBFE9 /* FeatureExport */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		00CCF4125FF554DD6B33BEEB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DC5A3540DFCBA303E600E2A3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9DDEDB70B746F86BF506E514;
+			remoteInfo = SongPadShareExtension;
+		};
+		3ED8ED18CFABBC7DB13AB582 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DC5A3540DFCBA303E600E2A3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5DAB510F1ADEC5028B2270E5;
+			remoteInfo = SongPad;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0AF58618E422CF94E5644D20 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				BD494EF4F62953240EB16858 /* SongPadShareExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		BD5764C8396F5F65740BC8F6 /* SongPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SongPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6363F80D2CC0411B6594DC30 /* SongPadShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; name = SongPadShareExtension.appex; path = "SongPadShareExtension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		94D985EF25B90464620521C5 /* SongPadAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SongPadAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0AF181C40276DECC97607788 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		3A1354CE5A8940989E3CF3AC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		00D85FC3209B109374C794E2 /* SongPad.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SongPad.entitlements; sourceTree = "<group>"; };
+		B950D54E1C84272CE3EC33E2 /* SongPadShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SongPadShareExtension.entitlements; sourceTree = "<group>"; };
+		EA2B984D03096B021F3A5A20 /* SongPadApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongPadApp.swift; sourceTree = "<group>"; };
+		C24B28A77C3F65D1DA843C9A /* AppContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContainer.swift; sourceTree = "<group>"; };
+		EC52C61453099F24AADCBD13 /* AppRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRoute.swift; sourceTree = "<group>"; };
+		EF8CE0F4AC68544799106FF5 /* DeepLinkResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkResolver.swift; sourceTree = "<group>"; };
+		30B6A4426666E5E31DAE58C3 /* SongPadBottomBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongPadBottomBar.swift; sourceTree = "<group>"; };
+		43DA4C2AAA2947322EB429B1 /* SongPadActionRail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongPadActionRail.swift; sourceTree = "<group>"; };
+		08C9CCC42419B588FD5C9C05 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
+		945504381E59A57F21481F96 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
+		17FB070A7C8C805B47E5C4B6 /* BackgroundMaintenanceScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundMaintenanceScheduler.swift; sourceTree = "<group>"; };
+		CE595E4AF10342C0845DD52D /* AppGroupImportCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupImportCoordinator.swift; sourceTree = "<group>"; };
+		278B777CAC6A1C8981362439 /* piano */ = {isa = PBXFileReference; lastKnownFileType = folder; name = piano; path = ../core/audio/src/main/assets/piano; sourceTree = "<group>"; };
+		1C871CA17573565EF68532E0 /* caprasimo_regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = caprasimo_regular.ttf; path = ../core/ui/src/main/res/font/caprasimo_regular.ttf; sourceTree = "<group>"; };
+		2F23519273DC4CE4F994BD4D /* figtree_variable.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = figtree_variable.ttf; path = ../core/ui/src/main/res/font/figtree_variable.ttf; sourceTree = "<group>"; };
+		2918F89E7A65A7446C68C0D7 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		201DA88958D31B7B46863360 /* DeepLinkResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkResolverTests.swift; sourceTree = "<group>"; };
+		7E6006C79C82B8F296AC2D94 /* SettingsAndRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAndRoutingTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4DEC0A9F7FF09ACEFD79BA54 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				90DF5D02A25848DE6F0B9E97 /* SongPadModel in Frameworks */,
+				6C2DFF3060C937C4176DB79E /* SongPadMIDI in Frameworks */,
+				6C5238115202F4612F5B944D /* SongPadData in Frameworks */,
+				5DBAAD5EA3FD1FCA48830DFF /* CSongPadAudio in Frameworks */,
+				0F0379E9AC84BECCF45C0568 /* CLame in Frameworks */,
+				01B5457D826947AAF78EEDD0 /* SongPadAudio in Frameworks */,
+				F1F88D24D6E53DF9ADB1A17C /* SongPadUI in Frameworks */,
+				3D0454BC963BFF8ED1723346 /* FeatureCapture in Frameworks */,
+				740FB27D2A10B83ED5F40983 /* FeatureSong in Frameworks */,
+				12BC218F8A34B68AAAA45F13 /* FeatureSearch in Frameworks */,
+				43B3000EF6846A82C50064B0 /* FeatureNudges in Frameworks */,
+				375F8674E67FA516BC13CD1D /* FeatureExport in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		45567F4EDBD040C5E69D30EF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D4A6AD5C8B16CE8DCC458A89 /* SongPadModel in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C517BF2CE41F14D0432DB541 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A09A71C7D27AA36365C17620 /* SongPadDataTesting in Frameworks */,
+				4763A64FD8738FD782406208 /* SongPadModel in Frameworks */,
+				5BBA2BB7B88BF11276722B77 /* SongPadData in Frameworks */,
+				B48D6F86BFA58DF94F6EEE33 /* SongPadAudio in Frameworks */,
+				B3A9C09DB8DCDD723F38A7BE /* SongPadUI in Frameworks */,
+				471D60CE4E36DDE39EF46C97 /* FeatureSong in Frameworks */,
+				3BDB8194585444359D74E94C /* FeatureNudges in Frameworks */,
+				F45F8F710FE9709FEEE5EFAF /* FeatureExport in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AA0596BBDB4DCC95D5D4F10C = {
+			isa = PBXGroup;
+			children = (
+				C9CBE4FACC4857C275BCCA33 /* SongPadApp */,
+				FD64475FB4653DE921A92688 /* SongPadShareExtension */,
+				D68E7840CBD837104BB3864B /* SongPadAppTests */,
+				369366657F0CC118760331FE /* Resources */,
+				00D85FC3209B109374C794E2 /* SongPad.entitlements */,
+				B950D54E1C84272CE3EC33E2 /* SongPadShareExtension.entitlements */,
+				AE7805B56D1DCAFAA071416F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AE7805B56D1DCAFAA071416F /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BD5764C8396F5F65740BC8F6 /* SongPad.app */,
+				6363F80D2CC0411B6594DC30 /* SongPadShareExtension.appex */,
+				94D985EF25B90464620521C5 /* SongPadAppTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		369366657F0CC118760331FE /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				278B777CAC6A1C8981362439 /* piano */,
+				1C871CA17573565EF68532E0 /* caprasimo_regular.ttf */,
+				2F23519273DC4CE4F994BD4D /* figtree_variable.ttf */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		C9CBE4FACC4857C275BCCA33 /* SongPadApp */ = {
+			isa = PBXGroup;
+			children = (
+				EA40321C3956033D3DBF4D2C /* Navigation */,
+				F482694B6C5952A54510C98A /* Settings */,
+				682BFB512CB2A0B25F8B89E1 /* Maintenance */,
+				DE92DF3A9EEA7301CE2E26C2 /* Importing */,
+				0AF181C40276DECC97607788 /* Info.plist */,
+				EA2B984D03096B021F3A5A20 /* SongPadApp.swift */,
+				C24B28A77C3F65D1DA843C9A /* AppContainer.swift */,
+			);
+			path = SongPadApp;
+			sourceTree = "<group>";
+		};
+		EA40321C3956033D3DBF4D2C /* Navigation */ = {
+			isa = PBXGroup;
+			children = (
+				EC52C61453099F24AADCBD13 /* AppRoute.swift */,
+				EF8CE0F4AC68544799106FF5 /* DeepLinkResolver.swift */,
+				30B6A4426666E5E31DAE58C3 /* SongPadBottomBar.swift */,
+				43DA4C2AAA2947322EB429B1 /* SongPadActionRail.swift */,
+			);
+			path = Navigation;
+			sourceTree = "<group>";
+		};
+		F482694B6C5952A54510C98A /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				08C9CCC42419B588FD5C9C05 /* SettingsStore.swift */,
+				945504381E59A57F21481F96 /* SettingsScreen.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		682BFB512CB2A0B25F8B89E1 /* Maintenance */ = {
+			isa = PBXGroup;
+			children = (
+				17FB070A7C8C805B47E5C4B6 /* BackgroundMaintenanceScheduler.swift */,
+			);
+			path = Maintenance;
+			sourceTree = "<group>";
+		};
+		DE92DF3A9EEA7301CE2E26C2 /* Importing */ = {
+			isa = PBXGroup;
+			children = (
+				CE595E4AF10342C0845DD52D /* AppGroupImportCoordinator.swift */,
+			);
+			path = Importing;
+			sourceTree = "<group>";
+		};
+		FD64475FB4653DE921A92688 /* SongPadShareExtension */ = {
+			isa = PBXGroup;
+			children = (
+				3A1354CE5A8940989E3CF3AC /* Info.plist */,
+				2918F89E7A65A7446C68C0D7 /* ShareViewController.swift */,
+			);
+			path = SongPadShareExtension;
+			sourceTree = "<group>";
+		};
+		D68E7840CBD837104BB3864B /* SongPadAppTests */ = {
+			isa = PBXGroup;
+			children = (
+				201DA88958D31B7B46863360 /* DeepLinkResolverTests.swift */,
+				7E6006C79C82B8F296AC2D94 /* SettingsAndRoutingTests.swift */,
+			);
+			path = SongPadAppTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5DAB510F1ADEC5028B2270E5 /* SongPad */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B84467E4CA5FB7E836EFA892 /* Build configuration list for PBXNativeTarget "SongPad" */;
+			buildPhases = (
+				29040172F16615D109912A60 /* Sources */,
+				4DEC0A9F7FF09ACEFD79BA54 /* Frameworks */,
+				A6F73E7FFFF555EF57812F1A /* Resources */,
+				0AF58618E422CF94E5644D20 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				624C3124F77FEF1A5CDD4469 /* PBXTargetDependency */,
+			);
+			name = SongPad;
+			packageProductDependencies = (
+				F46ADF2725690153538CF7E8 /* SongPadModel */,
+				DE05714F6EB5E3A8C25E62F6 /* SongPadMIDI */,
+				07FC11A91C083470153DD974 /* SongPadData */,
+				D58AE7568495E9D46BDC760B /* CSongPadAudio */,
+				A36ACBDAD58103EAE598304D /* CLame */,
+				057A62FE47A79723758399EB /* SongPadAudio */,
+				8461589DED35F14AD9DDE00A /* SongPadUI */,
+				C7291574A637DFA759855C20 /* FeatureCapture */,
+				379F17E043BDD5D43210E56E /* FeatureSong */,
+				11FBF81CF0240B674D9A0CD4 /* FeatureSearch */,
+				3931757034A75FC477A78641 /* FeatureNudges */,
+				B76CE1A7051C7BC95A78F02B /* FeatureExport */,
+			);
+			productName = SongPad;
+			productReference = BD5764C8396F5F65740BC8F6 /* SongPad.app */;
+			productType = "com.apple.product-type.application";
+		};
+		9DDEDB70B746F86BF506E514 /* SongPadShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0B13AD8CBE43A1E072BAA3B9 /* Build configuration list for PBXNativeTarget "SongPadShareExtension" */;
+			buildPhases = (
+				430D3D3267E6A8E4E1D08D07 /* Sources */,
+				45567F4EDBD040C5E69D30EF /* Frameworks */,
+				1036539A13DBA6850F4F107F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SongPadShareExtension;
+			packageProductDependencies = (
+				62A3FDC75EA74BBB4D2175BF /* SongPadModel */,
+			);
+			productName = SongPadShareExtension;
+			productReference = 6363F80D2CC0411B6594DC30 /* SongPadShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C411F193AFC507270541E475 /* SongPadAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 854713C733C99DA517ADE790 /* Build configuration list for PBXNativeTarget "SongPadAppTests" */;
+			buildPhases = (
+				126889DCDE34A499138C2338 /* Sources */,
+				C517BF2CE41F14D0432DB541 /* Frameworks */,
+				5CFED5E7611EC609B80DDB1C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1F3221BBCAAAF852258ACBDC /* PBXTargetDependency */,
+			);
+			name = SongPadAppTests;
+			packageProductDependencies = (
+				2AB2ACDA16F6A2226381E12F /* SongPadDataTesting */,
+				23079EC43CE1557534FB4678 /* SongPadModel */,
+				D3F2F942D750584460EBA2F1 /* SongPadData */,
+				81C2368C644C9D2E9D57A51A /* SongPadAudio */,
+				8F7DE8797FD7F2848EB76B9B /* SongPadUI */,
+				BA195A87026F16400BF36324 /* FeatureSong */,
+				5021C5FAA117056CA3331ECC /* FeatureNudges */,
+				60237AEAB7E56A250A7DBFE9 /* FeatureExport */,
+			);
+			productName = SongPadAppTests;
+			productReference = 94D985EF25B90464620521C5 /* SongPadAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DC5A3540DFCBA303E600E2A3 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					5DAB510F1ADEC5028B2270E5 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					9DDEDB70B746F86BF506E514 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					C411F193AFC507270541E475 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 5DAB510F1ADEC5028B2270E5;
+					};
+				};
+			};
+			buildConfigurationList = 7F7250A129D624187F7F5F0E /* Build configuration list for PBXProject "SongPad" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AA0596BBDB4DCC95D5D4F10C;
+			packageReferences = (
+				BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */,
+			);
+			productRefGroup = AE7805B56D1DCAFAA071416F /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5DAB510F1ADEC5028B2270E5 /* SongPad */,
+				9DDEDB70B746F86BF506E514 /* SongPadShareExtension */,
+				C411F193AFC507270541E475 /* SongPadAppTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A6F73E7FFFF555EF57812F1A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B58757321C1B68DA48FD0B24 /* piano in Resources */,
+				0CBFC8C4D1D6CF7A16DD878B /* caprasimo_regular.ttf in Resources */,
+				C1B5C4D92A3BF8B490BBDC74 /* figtree_variable.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1036539A13DBA6850F4F107F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5CFED5E7611EC609B80DDB1C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		29040172F16615D109912A60 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA76877E7BEA7203B39BA579 /* SongPadApp.swift in Sources */,
+				D71F7881C3B3DFF5B0455C38 /* AppContainer.swift in Sources */,
+				7827FF8FA69997C76114A2B2 /* AppRoute.swift in Sources */,
+				B4E83209B8833094EC74944A /* DeepLinkResolver.swift in Sources */,
+				E1DDB5F19CFE8D2DA355802A /* SongPadBottomBar.swift in Sources */,
+				DA4D600DB991F390CEC9F8CA /* SongPadActionRail.swift in Sources */,
+				BE41D987B30B0516FD35A0C8 /* SettingsStore.swift in Sources */,
+				E93CE870665542FAB509C65A /* SettingsScreen.swift in Sources */,
+				8BF2B5DBC28CE56D44A2A948 /* BackgroundMaintenanceScheduler.swift in Sources */,
+				0F04D6CE80541F1DB66AA3EA /* AppGroupImportCoordinator.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		430D3D3267E6A8E4E1D08D07 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2F5A6D80AF857BCB66A7D08C /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		126889DCDE34A499138C2338 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F1A71A52FD175DE9D6CD4C6B /* DeepLinkResolverTests.swift in Sources */,
+				F7F2D0DCC53DDCD82785609B /* SettingsAndRoutingTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		624C3124F77FEF1A5CDD4469 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9DDEDB70B746F86BF506E514 /* SongPadShareExtension */;
+			targetProxy = 00CCF4125FF554DD6B33BEEB /* PBXContainerItemProxy */;
+		};
+		1F3221BBCAAAF852258ACBDC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5DAB510F1ADEC5028B2270E5 /* SongPad */;
+			targetProxy = 3ED8ED18CFABBC7DB13AB582 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		863A0F6B9FA3B093E1B709AF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D779501C0CB971030591E211 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		32BB6C02F2E92767C67F766E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = SongPad.entitlements;
+				INFOPLIST_FILE = SongPadApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpad.app;
+				PRODUCT_MODULE_NAME = SongPadApp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+			};
+			name = Debug;
+		};
+		03188C6EE2CB7BB940BBF449 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = SongPad.entitlements;
+				INFOPLIST_FILE = SongPadApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpad.app;
+				PRODUCT_MODULE_NAME = SongPadApp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+			};
+			name = Release;
+		};
+		CBBB4C41E004D1B0267BC2E9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = SongPadShareExtension.entitlements;
+				INFOPLIST_FILE = SongPadShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpad.app.ShareExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		71A611E56B7F2E13E69F6107 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = SongPadShareExtension.entitlements;
+				INFOPLIST_FILE = SongPadShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpad.app.ShareExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		5B47311EC18D5B084D9F362A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpad.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SongPad.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SongPad";
+			};
+			name = Debug;
+		};
+		3BECF7E50F3AA2D33E30377A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpad.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SongPad.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SongPad";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7F7250A129D624187F7F5F0E /* Build configuration list for PBXProject "SongPad" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				863A0F6B9FA3B093E1B709AF /* Debug */,
+				D779501C0CB971030591E211 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B84467E4CA5FB7E836EFA892 /* Build configuration list for PBXNativeTarget "SongPad" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				32BB6C02F2E92767C67F766E /* Debug */,
+				03188C6EE2CB7BB940BBF449 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0B13AD8CBE43A1E072BAA3B9 /* Build configuration list for PBXNativeTarget "SongPadShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CBBB4C41E004D1B0267BC2E9 /* Debug */,
+				71A611E56B7F2E13E69F6107 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		854713C733C99DA517ADE790 /* Build configuration list for PBXNativeTarget "SongPadAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5B47311EC18D5B084D9F362A /* Debug */,
+				3BECF7E50F3AA2D33E30377A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F46ADF2725690153538CF7E8 /* SongPadModel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadModel;
+		};
+		DE05714F6EB5E3A8C25E62F6 /* SongPadMIDI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadMIDI;
+		};
+		07FC11A91C083470153DD974 /* SongPadData */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadData;
+		};
+		D58AE7568495E9D46BDC760B /* CSongPadAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = CSongPadAudio;
+		};
+		A36ACBDAD58103EAE598304D /* CLame */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = CLame;
+		};
+		057A62FE47A79723758399EB /* SongPadAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadAudio;
+		};
+		8461589DED35F14AD9DDE00A /* SongPadUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadUI;
+		};
+		C7291574A637DFA759855C20 /* FeatureCapture */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = FeatureCapture;
+		};
+		379F17E043BDD5D43210E56E /* FeatureSong */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = FeatureSong;
+		};
+		11FBF81CF0240B674D9A0CD4 /* FeatureSearch */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = FeatureSearch;
+		};
+		3931757034A75FC477A78641 /* FeatureNudges */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = FeatureNudges;
+		};
+		B76CE1A7051C7BC95A78F02B /* FeatureExport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = FeatureExport;
+		};
+		62A3FDC75EA74BBB4D2175BF /* SongPadModel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadModel;
+		};
+		2AB2ACDA16F6A2226381E12F /* SongPadDataTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadDataTesting;
+		};
+		23079EC43CE1557534FB4678 /* SongPadModel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadModel;
+		};
+		D3F2F942D750584460EBA2F1 /* SongPadData */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadData;
+		};
+		81C2368C644C9D2E9D57A51A /* SongPadAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadAudio;
+		};
+		8F7DE8797FD7F2848EB76B9B /* SongPadUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = SongPadUI;
+		};
+		BA195A87026F16400BF36324 /* FeatureSong */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = FeatureSong;
+		};
+		5021C5FAA117056CA3331ECC /* FeatureNudges */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = FeatureNudges;
+		};
+		60237AEAB7E56A250A7DBFE9 /* FeatureExport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8D3AC39A855E7248F275FC /* XCLocalSwiftPackageReference "Packages" */;
+			productName = FeatureExport;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = DC5A3540DFCBA303E600E2A3 /* Project object */;
+}

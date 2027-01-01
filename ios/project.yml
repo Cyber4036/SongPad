@@ -1,0 +1,190 @@
+name: SongPad
+
+options:
+  bundleIdPrefix: com.songpad
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+packages:
+  SongPadPackages:
+    path: Packages
+
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    CLANG_CXX_LIBRARY: libc++
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  SongPad:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: SongPadApp
+        excludes:
+          - Info.plist
+      - path: ../core/audio/src/main/assets/piano
+        type: folder
+        buildPhase: resources
+      - path: ../core/ui/src/main/res/font/caprasimo_regular.ttf
+        buildPhase: resources
+      - path: ../core/ui/src/main/res/font/figtree_variable.ttf
+        buildPhase: resources
+    info:
+      path: SongPadApp/Info.plist
+    entitlements:
+      path: SongPad.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: SongPad
+        PRODUCT_MODULE_NAME: SongPadApp
+        PRODUCT_BUNDLE_IDENTIFIER: com.songpad.app
+        INFOPLIST_FILE: SongPadApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: SongPad.entitlements
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    dependencies:
+      - target: SongPadShareExtension
+        embed: true
+      - package: SongPadPackages
+        product: SongPadModel
+      - package: SongPadPackages
+        product: SongPadMIDI
+      - package: SongPadPackages
+        product: SongPadData
+      - package: SongPadPackages
+        product: CSongPadAudio
+      - package: SongPadPackages
+        product: CLame
+      - package: SongPadPackages
+        product: SongPadAudio
+      - package: SongPadPackages
+        product: SongPadUI
+      - package: SongPadPackages
+        product: FeatureCapture
+      - package: SongPadPackages
+        product: FeatureSong
+      - package: SongPadPackages
+        product: FeatureSearch
+      - package: SongPadPackages
+        product: FeatureNudges
+      - package: SongPadPackages
+        product: FeatureExport
+
+  SongPadShareExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: SongPadShareExtension
+        excludes:
+          - Info.plist
+    info:
+      path: SongPadShareExtension/Info.plist
+    entitlements:
+      path: SongPadShareExtension.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: SongPadShareExtension
+        PRODUCT_BUNDLE_IDENTIFIER: com.songpad.app.ShareExtension
+        INFOPLIST_FILE: SongPadShareExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: SongPadShareExtension.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: SongPadPackages
+        product: SongPadModel
+
+  SongPadAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: SongPadAppTests
+    settings:
+      base:
+        PRODUCT_NAME: SongPadAppTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.songpad.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SongPad.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SongPad"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: SongPad
+      - package: SongPadPackages
+        product: SongPadDataTesting
+      - package: SongPadPackages
+        product: SongPadModel
+      - package: SongPadPackages
+        product: SongPadData
+      - package: SongPadPackages
+        product: SongPadAudio
+      - package: SongPadPackages
+        product: SongPadUI
+      - package: SongPadPackages
+        product: FeatureSong
+      - package: SongPadPackages
+        product: FeatureNudges
+      - package: SongPadPackages
+        product: FeatureExport
+
+schemes:
+  SongPad:
+    build:
+      targets:
+        SongPad: all
+        SongPadAppTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SongPadAppTests
+        - name: SongPadModelTests
+          package: SongPadPackages
+        - name: SongPadMIDITests
+          package: SongPadPackages
+        - name: SongPadDataTests
+          package: SongPadPackages
+        - name: SongPadAudioTests
+          package: SongPadPackages
+        - name: SongPadUITests
+          package: SongPadPackages
+        - name: FeatureCaptureTests
+          package: SongPadPackages
+        - name: FeatureSongTests
+          package: SongPadPackages
+        - name: FeatureSearchTests
+          package: SongPadPackages
+        - name: FeatureNudgesTests
+          package: SongPadPackages
+        - name: FeatureExportTests
+          package: SongPadPackages
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+
+  SongPadShareExtension:
+    build:
+      targets:
+        SongPadShareExtension: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
