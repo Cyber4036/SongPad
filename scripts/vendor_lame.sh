@@ -19,7 +19,14 @@ echo "vendor-lame: downloading lame-${LAME_VERSION}.tar.gz"
 curl -sL --retry 3 -o "${WORK}/lame.tar.gz" "${LAME_URL}"
 
 echo "vendor-lame: verifying checksum"
-echo "${LAME_SHA256}  ${WORK}/lame.tar.gz" | sha256sum -c -
+if command -v sha256sum >/dev/null 2>&1; then
+    echo "${LAME_SHA256}  ${WORK}/lame.tar.gz" | sha256sum -c -
+elif command -v shasum >/dev/null 2>&1; then
+    echo "${LAME_SHA256}  ${WORK}/lame.tar.gz" | shasum -a 256 -c -
+else
+    echo "vendor-lame: neither sha256sum nor shasum is available" >&2
+    exit 1
+fi
 
 echo "vendor-lame: extracting"
 tar xzf "${WORK}/lame.tar.gz" -C "${WORK}"
