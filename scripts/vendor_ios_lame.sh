@@ -9,7 +9,7 @@ IOS_LAME="${REPO_ROOT}/ios/Packages/Sources/CLame/lame"
 
 if [[ ! -f "${ANDROID_LAME}/libmp3lame/lame.c" ]]; then
     echo "vendor-ios-lame: Android LAME directory not found; running scripts/vendor_lame.sh"
-    "${REPO_ROOT}/scripts/vendor_lame.sh"
+    bash "${REPO_ROOT}/scripts/vendor_lame.sh"
 fi
 
 rm -rf "${IOS_LAME}"
